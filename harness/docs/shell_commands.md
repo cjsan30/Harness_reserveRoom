@@ -38,6 +38,8 @@ OS와 호출 shell의 종료 상태 표현 범위는 그대로 적용됩니다. 
 
 Windows의 프로필 명령은 `cmd.exe`로 실행됩니다. 상속된 환경에 `NoDefaultCurrentDirectoryInExePath=1`이 있으면 `cmd`는 현재 폴더의 실행 파일을 경로 없이 찾지 않으므로, 저장소 안의 wrapper는 `.\gradlew.bat`, `.\mvnw.cmd`처럼 경로를 명시하세요. adapter의 Java 프리셋은 wrapper가 있으면 이 형식으로 생성합니다.
 
+Windows에서 만든 프로필을 Linux CI 같은 POSIX 호스트에서 실행하면, 명령 맨 앞의 `.\<이름>.bat`·`.\<이름>.cmd` wrapper는 저장소에 같은 이름의 POSIX wrapper(`gradlew`, `mvnw`)가 있을 때만 `sh ./<이름>`으로 바꿔 실행합니다. `sh`로 실행하므로 Windows checkout에서 실행 권한 비트가 빠져도 동작합니다. 그 밖의 명령은 바꾸지 않습니다.
+
 make 사용자는 `make build`, `make unit` 등의 실제 명령을 프로필에 명시하세요. 기본 make fallback은 제거했습니다. bare `make`로 시작할 때는 실행 가능한 `make`, 이어 `mingw32-make`를 찾아 절대 경로로 고정합니다.
 
 `CODEX_HARNESS_ROOT`와 `CODEX_GIT_WORKSPACE_ROOT`가 설정되어 있다면 호출한 엔트리의 설치 프로젝트와 같아야 합니다. 다른 저장소를 가리키는 상속 환경은 실행 전에 거부합니다. 의도한 worktree 안에 설치된 엔트리와 그 경로에 맞는 환경을 사용하세요. 공유 엔진을 다른 프로젝트로 조용히 재지정하지 않습니다.

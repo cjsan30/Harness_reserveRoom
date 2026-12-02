@@ -204,6 +204,28 @@ function Invoke-HarnessPowerShellCommand {
     return Invoke-HarnessProcess -Executable $powerShell -Arguments $invokeArgs -AllowFailure:$AllowFailure
 }
 
+function ConvertTo-HarnessPortableWrapperCommand {
+    # A profile written on Windows names repository wrappers as ".\gradlew.bat" or ".\mvnw.cmd"
+    # (cmd.exe needs the explicit path). On a POSIX host (for example Linux CI) the same leading
+    # wrapper runs as "sh ./<name>" when that POSIX sibling is checked in; "sh" avoids depending
+    # on the executable bit, which a Windows checkout often loses. Anything else is unchanged.
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$RootDir,
+        [Parameter(Mandatory = $true)]
+        [string]$CommandText,
+        [bool]$WindowsHost = (Test-HarnessIsWindows)
+    )
+
+    $trimmed = $CommandText.Trim()
+    if ($WindowsHost) { return $trimmed }
+    $match = [System.Text.RegularExpressions.Regex]::Match($trimmed, '^\.[\\/](?<name>[A-Za-z0-9_][A-Za-z0-9_.-]*)\.(?:bat|cmd)(?=\s|$)', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    if (-not $match.Success) { return $trimmed }
+    $name = $match.Groups['name'].Value
+    if (-not (Test-Path -LiteralPath (Join-Path $RootDir $name) -PathType Leaf)) { return $trimmed }
+    return 'sh ./' + $name + $trimmed.Substring($match.Length)
+}
+
 function Invoke-HarnessShellCommand {
     param(
         [Parameter(Mandatory = $true)]
@@ -213,7 +235,7 @@ function Invoke-HarnessShellCommand {
         [switch]$AllowFailure
     )
 
-    $resolvedCommandText = $CommandText.Trim()
+    $resolvedCommandText = ConvertTo-HarnessPortableWrapperCommand -RootDir $RootDir -CommandText $CommandText
     foreach ($powerShellName in @("powershell.exe", "powershell", "pwsh")) {
         if ($resolvedCommandText -match ("^" + [Regex]::Escape($powerShellName) + "(?=\s|$)")) {
             $powerShell = Get-HarnessPowerShellExecutable

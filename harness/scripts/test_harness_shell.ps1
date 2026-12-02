@@ -218,6 +218,22 @@ console.log('tool verified '+step);
             $r=RunShell (Join-Path $engine 'scripts/run_unit.sh') @('--help');Assert-True ($r.Success -and $r.Output.Contains('--preview')) 'help unavailable'
         }
     }
+    Case unit 'Windows wrapper commands run as the checked-in POSIX wrapper on POSIX hosts' {
+        $wrapperRoot=Join-Path $testRoot 'wrapper project';Ensure-HarnessDirectory $wrapperRoot
+        Write-Utf8File (Join-Path $wrapperRoot 'gradlew') "#!/bin/sh`necho wrapper `"`$@`"`n"
+        Write-Utf8File (Join-Path $wrapperRoot 'gradlew.bat') "@echo off`r`n"
+        $c=ConvertTo-HarnessPortableWrapperCommand $wrapperRoot ' .\gradlew.bat build -x test ' $false
+        Assert-True ($c -ceq 'sh ./gradlew build -x test') "posix: $c"
+        Assert-True ((ConvertTo-HarnessPortableWrapperCommand $wrapperRoot './gradlew.bat' $false) -ceq 'sh ./gradlew') 'bare wrapper'
+        Assert-True ((ConvertTo-HarnessPortableWrapperCommand $wrapperRoot '.\gradlew.bat test' $true) -ceq '.\gradlew.bat test') 'Windows command changed'
+        Assert-True ((ConvertTo-HarnessPortableWrapperCommand $wrapperRoot '.\mvnw.cmd test' $false) -ceq '.\mvnw.cmd test') 'missing sibling rewritten'
+        Assert-True ((ConvertTo-HarnessPortableWrapperCommand $wrapperRoot '.\gradlew.batch test' $false) -ceq '.\gradlew.batch test') 'partial name rewritten'
+        Assert-True ((ConvertTo-HarnessPortableWrapperCommand $wrapperRoot 'echo .\gradlew.bat' $false) -ceq 'echo .\gradlew.bat') 'non-leading wrapper rewritten'
+        if(-not (Test-HarnessIsWindows)){
+            $r=Invoke-HarnessShellCommand -RootDir $wrapperRoot -CommandText '.\gradlew.bat check' -AllowFailure
+            Assert-True ($r.Success -and $r.Output.Contains('wrapper check')) $r.Output
+        }
+    }
 }finally{$env:PATH=$oldPath;$env:CODEX_HARNESS_PWSH=$oldPs;$env:CODEX_HARNESS_ROOT=$oldRoot;$env:CODEX_GIT_WORKSPACE_ROOT=$oldWorkspace;$env:HARNESS_VALIDATION_ACTIVE=$oldActive;$env:HARNESS_CI_MODE=$oldCi;$env:HARNESS_NOTIFY_DISABLED=$oldNotify}
 Write-Utf8File (Join-Path $testRoot 'results.json') ($results.ToArray()|ConvertTo-Json -Depth 8)
 $failed=@($results|Where-Object{-not $_.passed}).Count
