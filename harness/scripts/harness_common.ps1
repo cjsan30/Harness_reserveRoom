@@ -8,6 +8,9 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot 'provider_contract.ps1')
 . (Join-Path $PSScriptRoot 'execution_usage.ps1')
 . (Join-Path $PSScriptRoot 'assignment_evidence.ps1')
+. (Join-Path $PSScriptRoot 'failure_policy.ps1')
+. (Join-Path $PSScriptRoot 'environment_repair.ps1')
+. (Join-Path $PSScriptRoot 'notification_channels.ps1')
 $script:HarnessProjectProfileCache = @{}
 $script:HarnessUtf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $script:HarnessScratchDirectory = $null
@@ -121,10 +124,21 @@ function Invoke-HarnessProcess {
 
     $previousPreference = $ErrorActionPreference
     $previousLocation = $null
+    # Git always writes UTF-8, but PowerShell decodes native output with the console
+    # code page (949 on Korean Windows), which corrupts non-ASCII paths. Other tools
+    # follow the system locale and keep the console encoding.
+    $utf8Process = ([IO.Path]::GetFileNameWithoutExtension($Executable) -ieq 'git')
+    $previousConsoleEncoding = $null
+    $previousOutputEncoding = $OutputEncoding
     try {
         if (-not [string]::IsNullOrWhiteSpace($WorkingDirectory)) {
             $previousLocation = Get-Location
             Push-Location -LiteralPath $WorkingDirectory
+        }
+        if ($utf8Process) {
+            $previousConsoleEncoding = [Console]::OutputEncoding
+            $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+            [Console]::OutputEncoding = $OutputEncoding
         }
 
         $ErrorActionPreference = "Continue"
@@ -136,6 +150,10 @@ function Invoke-HarnessProcess {
         $exitCode = $LASTEXITCODE
     } finally {
         $ErrorActionPreference = $previousPreference
+        if ($null -ne $previousConsoleEncoding) {
+            [Console]::OutputEncoding = $previousConsoleEncoding
+            $OutputEncoding = $previousOutputEncoding
+        }
         if ($null -ne $previousLocation) {
             Pop-Location
         }
@@ -186,6 +204,28 @@ function Invoke-HarnessPowerShellCommand {
     return Invoke-HarnessProcess -Executable $powerShell -Arguments $invokeArgs -AllowFailure:$AllowFailure
 }
 
+function ConvertTo-HarnessPortableWrapperCommand {
+    # A profile written on Windows names repository wrappers as ".\gradlew.bat" or ".\mvnw.cmd"
+    # (cmd.exe needs the explicit path). On a POSIX host (for example Linux CI) the same leading
+    # wrapper runs as "sh ./<name>" when that POSIX sibling is checked in; "sh" avoids depending
+    # on the executable bit, which a Windows checkout often loses. Anything else is unchanged.
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$RootDir,
+        [Parameter(Mandatory = $true)]
+        [string]$CommandText,
+        [bool]$WindowsHost = (Test-HarnessIsWindows)
+    )
+
+    $trimmed = $CommandText.Trim()
+    if ($WindowsHost) { return $trimmed }
+    $match = [System.Text.RegularExpressions.Regex]::Match($trimmed, '^\.[\\/](?<name>[A-Za-z0-9_][A-Za-z0-9_.-]*)\.(?:bat|cmd)(?=\s|$)', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    if (-not $match.Success) { return $trimmed }
+    $name = $match.Groups['name'].Value
+    if (-not (Test-Path -LiteralPath (Join-Path $RootDir $name) -PathType Leaf)) { return $trimmed }
+    return 'sh ./' + $name + $trimmed.Substring($match.Length)
+}
+
 function Invoke-HarnessShellCommand {
     param(
         [Parameter(Mandatory = $true)]
@@ -195,7 +235,7 @@ function Invoke-HarnessShellCommand {
         [switch]$AllowFailure
     )
 
-    $resolvedCommandText = $CommandText.Trim()
+    $resolvedCommandText = ConvertTo-HarnessPortableWrapperCommand -RootDir $RootDir -CommandText $CommandText
     foreach ($powerShellName in @("powershell.exe", "powershell", "pwsh")) {
         if ($resolvedCommandText -match ("^" + [Regex]::Escape($powerShellName) + "(?=\s|$)")) {
             $powerShell = Get-HarnessPowerShellExecutable

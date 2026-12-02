@@ -1,5 +1,7 @@
 param([string]$OutputDirectory='', [switch]$BaselineOnly, [string]$CasePattern='*')
 $ErrorActionPreference='Stop'
+# Tests never send real notifications: drop the operator's notification secrets (F-26).
+foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) { [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process') }
 . (Join-Path $PSScriptRoot 'harness_common.ps1')
 $source=Split-Path -Parent $PSScriptRoot
 if(-not $OutputDirectory){$OutputDirectory=Join-Path $source '.test-output'}
@@ -10,7 +12,18 @@ function Case([string]$Kind,[string]$Name,[scriptblock]$Body){if($Name -notlike 
 if($CasePattern -ne '*'){Write-Output "Shell case filter: $CasePattern"}
 function ShellQuote([string]$Value){if(Test-HarnessIsWindows){return '"'+$Value+'"'};return "'"+$Value.Replace("'","'\''")+"'"}
 $git=(Get-Command git).Source
-$shell=if(Test-HarnessIsWindows){Join-Path (Split-Path -Parent (Split-Path -Parent $git)) 'bin/sh.exe'}else{(Get-Command sh).Source}
+function Find-GitBundledTool([string]$GitPath,[string]$Name){
+    # git.exe is cmd\git.exe from Windows PATH but mingw64\bin\git.exe inside Git Bash;
+    # walk up to the Git install root that has bin\<tool>.
+    $directory=Split-Path -Parent $GitPath
+    for($i=0;$i -lt 4 -and $directory;$i++){
+        $candidate=Join-Path $directory ('bin/'+$Name)
+        if(Test-Path -LiteralPath $candidate){return $candidate}
+        $directory=Split-Path -Parent $directory
+    }
+    return (Join-Path (Split-Path -Parent (Split-Path -Parent $GitPath)) ('bin/'+$Name))
+}
+$shell=if(Test-HarnessIsWindows){Find-GitBundledTool $git 'sh.exe'}else{(Get-Command sh).Source}
 if(-not(Test-Path -LiteralPath $shell)){throw 'Git POSIX shell required'}
 $node=(Get-Command node -ErrorAction Stop).Source
 $oldPath=$env:PATH;$oldPs=$env:CODEX_HARNESS_PWSH;$oldRoot=$env:CODEX_HARNESS_ROOT;$oldWorkspace=$env:CODEX_GIT_WORKSPACE_ROOT;$oldActive=$env:HARNESS_VALIDATION_ACTIVE
@@ -203,6 +216,22 @@ console.log('tool verified '+step);
         Case security 'bridge refuses arbitrary entry point and help is side effect free' {
             $r=RunShell (Join-Path $engine 'scripts/invoke_harness.sh') @('../../evil');Assert-True ($r.ExitCode -eq 2) 'arbitrary script allowed'
             $r=RunShell (Join-Path $engine 'scripts/run_unit.sh') @('--help');Assert-True ($r.Success -and $r.Output.Contains('--preview')) 'help unavailable'
+        }
+    }
+    Case unit 'Windows wrapper commands run as the checked-in POSIX wrapper on POSIX hosts' {
+        $wrapperRoot=Join-Path $testRoot 'wrapper project';Ensure-HarnessDirectory $wrapperRoot
+        Write-Utf8File (Join-Path $wrapperRoot 'gradlew') "#!/bin/sh`necho wrapper `"`$@`"`n"
+        Write-Utf8File (Join-Path $wrapperRoot 'gradlew.bat') "@echo off`r`n"
+        $c=ConvertTo-HarnessPortableWrapperCommand $wrapperRoot ' .\gradlew.bat build -x test ' $false
+        Assert-True ($c -ceq 'sh ./gradlew build -x test') "posix: $c"
+        Assert-True ((ConvertTo-HarnessPortableWrapperCommand $wrapperRoot './gradlew.bat' $false) -ceq 'sh ./gradlew') 'bare wrapper'
+        Assert-True ((ConvertTo-HarnessPortableWrapperCommand $wrapperRoot '.\gradlew.bat test' $true) -ceq '.\gradlew.bat test') 'Windows command changed'
+        Assert-True ((ConvertTo-HarnessPortableWrapperCommand $wrapperRoot '.\mvnw.cmd test' $false) -ceq '.\mvnw.cmd test') 'missing sibling rewritten'
+        Assert-True ((ConvertTo-HarnessPortableWrapperCommand $wrapperRoot '.\gradlew.batch test' $false) -ceq '.\gradlew.batch test') 'partial name rewritten'
+        Assert-True ((ConvertTo-HarnessPortableWrapperCommand $wrapperRoot 'echo .\gradlew.bat' $false) -ceq 'echo .\gradlew.bat') 'non-leading wrapper rewritten'
+        if(-not (Test-HarnessIsWindows)){
+            $r=Invoke-HarnessShellCommand -RootDir $wrapperRoot -CommandText '.\gradlew.bat check' -AllowFailure
+            Assert-True ($r.Success -and $r.Output.Contains('wrapper check')) $r.Output
         }
     }
 }finally{$env:PATH=$oldPath;$env:CODEX_HARNESS_PWSH=$oldPs;$env:CODEX_HARNESS_ROOT=$oldRoot;$env:CODEX_GIT_WORKSPACE_ROOT=$oldWorkspace;$env:HARNESS_VALIDATION_ACTIVE=$oldActive;$env:HARNESS_CI_MODE=$oldCi;$env:HARNESS_NOTIFY_DISABLED=$oldNotify}
