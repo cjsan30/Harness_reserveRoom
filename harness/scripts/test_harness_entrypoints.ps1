@@ -57,9 +57,9 @@ try{
         $seed=Invoke-HarnessPowerShellFile (Join-Path $PSScriptRoot 'test_harness_shell.ps1') @('-OutputDirectory',$OutputDirectory) -AllowFailure
         if(-not $seed.Success){throw $seed.Output}
         Write-Output $seed.Output
-        $match=[regex]::Match($seed.Output,'Shell results: 36/36 passed; artifacts: ([^\r\n]+)')
+        $match=[regex]::Match($seed.Output,'Shell results: (\d+)/\1 passed; artifacts: ([^\r\n]+)')
         if(-not $match.Success){throw 'shell fixture result missing'}
-        $FixtureDirectory=$match.Groups[1].Value
+        $FixtureDirectory=$match.Groups[2].Value
     }
     $FixtureDirectory=[IO.Path]::GetFullPath($FixtureDirectory)
     $unicode=[string][char]0xD55C+[char]0xAE00

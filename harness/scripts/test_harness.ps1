@@ -27,9 +27,9 @@ foreach ($suite in @('test_harness_safety.ps1', 'test_harness_recovery.ps1', 'te
     Write-Output $result.Output
     if (-not $result.Success) { $failed = $true }
     if ($suite -eq 'test_harness_shell.ps1' -and $result.Success) {
-        $fixtureMatch = [regex]::Match($result.Output, 'Shell results: 36/36 passed; artifacts: ([^\r\n]+)')
+        $fixtureMatch = [regex]::Match($result.Output, 'Shell results: (\d+)/\1 passed; artifacts: ([^\r\n]+)')
         if (-not $fixtureMatch.Success) { throw 'shell fixture path missing for entrypoint regression' }
-        $entryResult = Invoke-HarnessPowerShellFile -FilePath (Join-Path $PSScriptRoot 'test_harness_entrypoints.ps1') -Arguments @('-FixtureDirectory', $fixtureMatch.Groups[1].Value) -AllowFailure
+        $entryResult = Invoke-HarnessPowerShellFile -FilePath (Join-Path $PSScriptRoot 'test_harness_entrypoints.ps1') -Arguments @('-FixtureDirectory', $fixtureMatch.Groups[2].Value) -AllowFailure
         Write-Output $entryResult.Output
         if (-not $entryResult.Success) { $failed = $true }
     }
