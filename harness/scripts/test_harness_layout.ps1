@@ -189,6 +189,25 @@ $global:LASTEXITCODE=0
             Assert-True ($counts.ContainsKey("I$number") -and $counts["I$number"] -gt 0) "invariant I$number lists no regression case"
         }
     }
+    Test-Case 'whitespace style check finds missing spaces and keeps its exceptions' {
+        . (Join-Path $PSScriptRoot 'whitespace_style.ps1')
+        $compact = Join-Path $testRoot 'style_compact.ps1'
+        Write-Utf8File $compact ('if($x){$y=1}' + [Environment]::NewLine + 'foreach($i in $list){ $i|Out-Null }')
+        $issues = @(Get-HarnessWhitespaceIssues $compact)
+        Assert-True ($issues.Count -ge 6 -and @($issues | Where-Object { $_.line -eq 2 }).Count -ge 2) ("compact code not reported: $($issues.Count)")
+        $spaced = Join-Path $testRoot 'style_spaced.ps1'
+        $text = @(
+            'param([Parameter(Mandatory=$true)][string]$Name)',
+            'if ($x) { $y = 1 } else { $y = 2 }',
+            '$doc = @"',
+            'if($raw){here-string bodies are not checked}',
+            '"@',
+            '# comments are not checked: if($x){}'
+        ) -join [Environment]::NewLine
+        Write-Utf8File $spaced $text
+        $kept = @(Get-HarnessWhitespaceIssues $spaced)
+        Assert-True ($kept.Count -eq 0) ("spaced code or an exception was reported at lines: " + (($kept | ForEach-Object line) -join ','))
+    }
 } finally {
     $env:CODEX_HARNESS_ROOT = $oldRoot
     $env:CODEX_GIT_WORKSPACE_ROOT = $oldWorkspace

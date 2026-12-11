@@ -283,7 +283,7 @@ Protected branches reject direct commits. The only exception is the first bootst
 ## Engine development tests
 
 From the Harness development root, run `pwsh -NoProfile -File scripts/test_harness.ps1`.
-`-SyntaxOnly` checks script syntax and JSON only. `test_harness_safety.ps1` runs the isolated regression suite; `test_lock_child.ps1` is its subprocess fixture.
+`-SyntaxOnly` checks script syntax, JSON and whitespace style (`whitespace_style.ps1`, the PSScriptAnalyzer `PSUseConsistentWhitespace` defaults) only. The full run starts up to `-MaxParallel` suites at once (default 4, each in its own process with its own fixture directory) and prints results in a fixed order; `-MaxParallel 1` runs them one by one. `test_harness_safety.ps1` runs the isolated regression suite; `test_lock_child.ps1` is its subprocess fixture.
 `test_harness_recovery.ps1` also runs from the common test entry point. Its `test_recovery_child.ps1` fixture tests process termination, concurrent journal recovery and orphan workers with no provider calls.
 These commands need Git and PowerShell, but no project profile, AI provider or external API.
 Artifacts are kept under `.test-output/`. See `../docs/improvement_backlog.md` for migration details and unverified areas.
