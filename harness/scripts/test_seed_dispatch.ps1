@@ -215,6 +215,20 @@ try {
         Assert-True ((Get-FakeCallCount $fixture) -eq 3) 'resume did not run the worker once more'
     }
 
+    $fixture = New-SeedFixture @{ max_attempts_per_assignment = 2 }
+    $dirs = Get-AssignmentDirectories $fixture $owner
+    Test-Case 'without -MaxWorkerAttempts the profile attempt limit decides, and a higher value only gets a note' {
+        Set-FakeResults $fixture @('fail', 'fail', 'pass')
+        $run = Invoke-SeedDispatch $fixture $live
+        Assert-True (-not $run.Success) 'plan passed past the profile attempt limit'
+        Assert-Summary $run @('- max_worker_attempts: profile', '- status: fail', '- attempts: 2', '- result: fail')
+        Assert-True ((Get-FakeCallCount $fixture) -eq 2) "profile limit 2 was not applied`n$($run.Output)"
+        $run = Invoke-SeedDispatch $fixture ($live + @('-Resume', '-MaxWorkerAttempts', '5'))
+        Assert-True ($run.Output.Contains('note: -MaxWorkerAttempts 5 is above the profile max_attempts_per_assignment 2')) $run.Output
+        Assert-Summary $run @('- kind: budget', 'execution budget reached: max_attempts_per_assign', '- attempts: 0')
+        Assert-True ((Get-FakeCallCount $fixture) -eq 2) 'a worker ran past the profile limit on resume'
+    }
+
     $fixture = New-SeedFixture @{ max_invocations = 0 }
     $dirs = Get-AssignmentDirectories $fixture $owner
     Test-Case 'exhausted execution budget stops the plan before any worker launch' {

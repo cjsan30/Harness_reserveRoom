@@ -67,7 +67,7 @@ Test-Case 'zero and malformed policy fail closed before reservation' {
         max_invocations = 0
     }, @{
         max_invocations = -1
-    }, @{ max_invocations = '2' }, @{ max_total_tokens = $true }, @{ max_total_token = 1 }, @{ billing_mode = 'free' })) {
+    }, @{ max_invocations = '2' }, @{ max_uncounted_attempts_per_assignment = -1 }, @{ max_uncounted_attempts_per_assignment = '3' }, @{ max_total_tokens = $true }, @{ max_total_token = 1 }, @{ billing_mode = 'free' })) {
         $root = New-Fixture $policy; Assert-Rejected { New-HarnessUsageReservation $root (New-Record) }
         Assert-True (@(Read-HarnessUsageRecords $root).Count -eq 0) 'denied reservation persisted'
     }

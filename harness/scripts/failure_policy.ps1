@@ -379,11 +379,19 @@ function Get-HarnessAssignmentAttemptStatus([string]$RootDir, [string]$Assignmen
     foreach ($grant in @(Read-HarnessAttemptGrants $RootDir $AssignmentId)) { $extra += [int]$grant.extra }
     $limit = $null
     if ($null -ne $Policy.max_attempts_per_assignment) { $limit = [int]$Policy.max_attempts_per_assignment + $extra }
+    # A grant raises both limits: the operator who fixed the cause decides how many more runs to allow.
+    $uncountedPolicy = $null
+    if ($null -ne $Policy.PSObject.Properties['max_uncounted_attempts_per_assignment']) { $uncountedPolicy = $Policy.max_uncounted_attempts_per_assignment }
+    $uncountedLimit = $null
+    if ($null -ne $uncountedPolicy) { $uncountedLimit = [int]$uncountedPolicy + $extra }
+    $notCountedTotal = $invocations.Count - $counted
     return [pscustomobject]@{
         assignment_id = $AssignmentId; invocations = $invocations.Count; counted = $counted
-        not_counted = ($invocations.Count - $counted); policy_limit = $Policy.max_attempts_per_assignment
+        not_counted = $notCountedTotal; policy_limit = $Policy.max_attempts_per_assignment
         granted_extra = $extra; limit = $limit
         remaining = $(if ($null -ne $limit) { [Math]::Max(0, $limit - $counted) } else { $null })
+        uncounted_policy_limit = $uncountedPolicy; uncounted_limit = $uncountedLimit
+        uncounted_remaining = $(if ($null -ne $uncountedLimit) { [Math]::Max(0, $uncountedLimit - $notCountedTotal) } else { $null })
     }
 }
 

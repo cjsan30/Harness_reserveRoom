@@ -101,3 +101,14 @@
 - 원인(엔진 버그 F-24): 로그에 쓰기 전 비밀값을 가리는 처리가, worker가 읽은 요구사항의 `tokenType: "Bearer"`(JSON 안에서는 `\"Bearer\"`)에서 따옴표 이스케이프 `\`를 지워 그 줄의 JSON을 깨뜨림 → 하네스가 Claude의 결과 이벤트를 읽지 못해 "결과 불명 = 실패"로 닫음. 같은 결함으로 `password: \"값\"` 형태는 가려지지도 않았음
 - 함께 발견(F-25): 예외로 끝난 실행은 Telegram 알림이 가지 않았음
 - 수정: 엔진 `14a9391`(dev `626c025`) — JSON을 깨지 않는 가림, 예외 종료 알림. 이 저장소 `harness/` 갱신
+
+## 엔진 갱신과 시도 한도 정비 (2026-12-11, AI 호출 없음)
+
+- 엔진을 리팩터링 R0~R6·스타일 통일 버전(`61abbb4`)으로 교체. 엔진 `dev`와 blob 해시가 같은 것을 확인함
+- **gate 중 엔진 문제 발견(F-32):** Docker가 꺼진 채 gate를 돌리자 Testcontainers 테스트가 실패했는데, cycle 보고서가 이를 환경 문제가 아니라 `compile` 실패로 분류함. Gradle 콘솔에는 예외 클래스 이름(`DockerClientProviderStrategy`)만 찍히고 "Docker를 찾을 수 없다"는 메시지 본문은 나오지 않아 알려진 오류 목록과 맞지 않았음. worker 실행 경로도 같은 목록을 쓰므로, 실제 실행 중에 Docker가 꺼졌다면 환경 문제인데도 **구현 시도 1회를 써 버렸을 것**. `env -Repair`로 Docker를 켠 뒤 gate는 통과
+- 수정: 엔진 `fb91bd5`(dev `43818ad`)
+  - 알려진 오류 목록이 `DockerClientProviderStrategy`도 Docker 미동작으로 인식하도록 하고, cycle 보고서도 같은 목록으로 분류
+  - worker를 띄우기 **직전마다** 환경(Docker 등)을 확인하고 복구를 시도함. 복구가 안 되면 worker를 띄우지 않고 멈춰서 시도와 토큰을 쓰지 않음
+  - 실행 명령의 `-MaxWorkerAttempts`는 프로필 `max_attempts_per_assignment`보다 낮출 때만 적용함. 기본값은 프로필 한도
+  - 시도로 세지 않는 재실행(환경·provider 문제)에 작업당 상한을 둘 수 있게 함(`max_uncounted_attempts_per_assignment`, 기본 없음)
+- 이 저장소 `harness/`를 엔진 `43818ad`로 갱신

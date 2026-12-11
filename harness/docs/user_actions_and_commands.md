@@ -430,7 +430,7 @@ Linux/macOS shell wrappers and Git hooks automatically put PowerShell runtime ca
 
 # 실패 분류와 작업당 시도 추가 승인 (2026-10-28)
 
-실패한 시도는 구현·환경·권한·provider·정보 부족으로 분류되며, 작업당 시도 한도(`max_attempts_per_assignment`)에는 구현 실패만 들어갑니다. 환경·권한·정보 부족·provider 사용량 한도나 같은 오류 반복이 생기면 seed 실행은 멈추고 원인을 출력합니다. 원인을 해결한 뒤 `-Resume`으로 이어갑니다.
+실패한 시도는 구현·환경·권한·provider·정보 부족으로 분류되며, 작업당 시도 한도(`max_attempts_per_assignment`)에는 구현 실패만 들어갑니다. 나머지 분류의 재실행은 선택 항목 `max_uncounted_attempts_per_assignment`로 작업마다 따로 제한합니다. 한 run의 시도 횟수는 프로필 한도가 정하고 `-MaxWorkerAttempts`는 낮추기만 합니다. live run은 worker를 실행할 때마다 직전에 환경을 확인합니다 (2026-12-11). 환경·권한·정보 부족·provider 사용량 한도나 같은 오류 반복이 생기면 seed 실행은 멈추고 원인을 출력합니다. 원인을 해결한 뒤 `-Resume`으로 이어갑니다.
 
 - 시도 현황: `pwsh -NoProfile -File harness/scripts/harness.ps1 attempts -AssignmentId <id>`
 - 한 작업에만 시도 추가: `... attempts -AssignmentId <id> -Grant 1 -Reason "<이유>"` (커밋 불필요, 로컬 기록)

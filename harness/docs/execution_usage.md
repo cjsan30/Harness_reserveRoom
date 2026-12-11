@@ -28,6 +28,7 @@
     "billing_mode": "subscription",
     "max_invocations": 20,
     "max_attempts_per_assignment": 3,
+    "max_uncounted_attempts_per_assignment": 3,
     "max_concurrent_workers": 1,
     "max_total_tokens": 500000,
     "max_total_duration_seconds": 3600,
@@ -41,6 +42,7 @@
 | billing_mode | unknown / subscription / api 중 운영자가 선언한 구분 |
 | max_invocations | 보존된 모든 예약을 포함하는 프로젝트 전체 실행 횟수 상한 |
 | max_attempts_per_assignment | 한 assignment(seed plan의 작업 하나, 같은 ID)에서 **구현 실패로 분류된** 누적 시도 상한. 실행(run)이나 `-Resume`이 바뀌어도 초기화되지 않습니다. 아래 "실패 분류" 참고 |
+| max_uncounted_attempts_per_assignment | 한 assignment에서 **작업당 시도에 포함되지 않은**(환경·권한·provider·정보 부족) 누적 실행 상한 (2026-12-11). 이런 재실행은 worker 탓은 아니지만 매번 유료 실행이므로, run이나 `-Resume`이 바뀌어도 초기화하지 않고 셉니다. `attempts -Grant`는 두 한도를 함께 올립니다 |
 | max_concurrent_workers | 완료되지 않은 예약 개수 상한. 죽었는지 확인되지 않은 예약도 점유 |
 | max_total_tokens | 확인된 누적 입력+출력 토큰이 한도 이상이면 다음 실행 거부 |
 | max_total_duration_seconds | 완료된 프로세스 실행 시간 합이 한도 이상이면 다음 실행 거부 |
@@ -66,6 +68,8 @@
 - 분류에 실패하면 구현 실패(`unclassified`)로 세어 보수적으로 닫습니다. 분류 기록이 없는 실행(진행 중·비정상 종료·이전 버전 엔진 기록)도 구현 시도로 셉니다.
 - signature는 검증 로그의 구체적인 오류 줄에서 경로·숫자를 지우고 만든 해시입니다. 같은 오류가 다른 줄 번호로 반복돼도 같게 나옵니다.
 - **비용은 계속 지킵니다.** 분류와 관계없이 실행된 모든 시도는 `max_invocations`, 토큰, 시간 합계에 들어갑니다. 분류는 사용량 기록을 지우거나 되돌리지 않습니다.
+- **run 안의 시도 횟수 (2026-12-11):** 한 run에서 assignment마다 실행하는 횟수는 프로필의 `max_attempts_per_assignment`(+ 추가 승인)에서 남은 구현 시도 수입니다. `-MaxWorkerAttempts`는 이 값을 **낮추기만** 합니다. 더 큰 값을 주면 `note:`를 출력하고 프로필 한도를 씁니다. 프로필 한도가 `null`이면 `-MaxWorkerAttempts`, 그것도 없으면 3회입니다. 남은 시도가 0이면 한 번 예약을 시도해 한도 초과(`budget` 멈춤)를 보고합니다.
+- **실행 직전 환경 확인 (2026-12-11):** live run은 시작할 때뿐 아니라 **worker를 실행할 때마다 직전에** 프로필 `environment`를 확인하고 선언된 복구를 실행합니다. 복구되지 않으면 worker를 실행하지 않고 `needs_operator`(분류 environment)로 멈춥니다. run 도중 Docker가 꺼져도 유료 실행 한 번을 쓰기 전에 멈춥니다.
 - 멈춘 run은 다음 assignment로 넘어가지 않고 assignment와 worktree를 그대로 둡니다. dispatch 요약의 `## Stop`과 출력의 `stop:`/`stop_reason:`에 원인이 남습니다. 원인을 해결한 뒤 `-Resume`으로 이어갑니다.
 - 각 시도의 run log는 `reports/agent_runs/<assignment>__<invocation>__run.log`로 따로 보존됩니다(공용 `__run.log`는 다음 시도가 덮어씀).
 

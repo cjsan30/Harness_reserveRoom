@@ -216,6 +216,31 @@ Case integration 'only implementation failures use up attempts and grants add mo
     Assert-True ((Get-HarnessAssignmentAttemptStatus $root 'task').limit -eq 3) 'grant not applied'
     Assert-True ((Get-HarnessAssignmentAttemptStatus $root 'other').counted -eq 0) 'grant or count leaked to another assignment'
 }
+Case integration 'uncounted relaunches are capped per assignment and a grant raises both limits' {
+    $root = Fixture @{ max_attempts_per_assignment = 2; max_uncounted_attempts_per_assignment = 2 }
+    $a = Reserve $root
+    $null = Save-HarnessAttemptClassification $root $a (New-HarnessFailureClassification 'environment' 'docker-unavailable' 'docker')
+    $b = Reserve $root
+    $null = Save-HarnessAttemptClassification $root $b (New-HarnessFailureClassification 'provider' 'overloaded' 'busy')
+    $status = Get-HarnessAssignmentAttemptStatus $root 'task'
+    Assert-True ($status.counted -eq 0 -and $status.not_counted -eq 2 -and $status.uncounted_limit -eq 2 -and $status.uncounted_remaining -eq 0) "wrong status: $($status|ConvertTo-Json -Compress)"
+    Reject { New-HarnessUsageReservation $root (Worker) } '*max_uncounted_attempts_per_assignment (2 of 2 uncounted attempts used for task; fix the cause*'
+    # Another assignment has its own count.
+    New-HarnessUsageReservation $root (Worker 'other')
+    $null = Add-HarnessAttemptGrant $root 'task' 1 'restarted Docker and checked the provider status'
+    New-HarnessUsageReservation $root (Worker)
+    $status = Get-HarnessAssignmentAttemptStatus $root 'task'
+    Assert-True ($status.uncounted_limit -eq 3 -and $status.limit -eq 3) "grant did not raise both limits: $($status|ConvertTo-Json -Compress)"
+}
+Case unit 'without max_uncounted_attempts_per_assignment uncounted relaunches have no per-assignment cap' {
+    $root = Fixture @{ max_attempts_per_assignment = 1 }
+    foreach ($i in 1..3) {
+        $w = Reserve $root
+        $null = Save-HarnessAttemptClassification $root $w (New-HarnessFailureClassification 'environment' 'docker-unavailable' 'docker')
+    }
+    New-HarnessUsageReservation $root (Worker)
+    Assert-True ($null -eq (Get-HarnessAssignmentAttemptStatus $root 'task').uncounted_limit) 'a limit appeared without the policy field'
+}
 Case security 'grants and failure history fail closed when invalid' {
     $root = Fixture @{ max_attempts_per_assignment = 1 }
     Reject { Add-HarnessAttemptGrant $root 'task' 0 'reason' }
@@ -318,7 +343,7 @@ Case security 'failure memo stays under its cap and masks secrets in notes' {
 
 # Dispatcher decisions: the production retry loop is loaded without running dispatch.
 $dispatchAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'seed_retry.ps1'), [ref]$null, [ref]$null)
-foreach ($name in @('Get-LatestAttemptFailure', 'New-WorkerOutcome', 'Invoke-AssignmentWorkerWithRetry')) {
+foreach ($name in @('Get-LatestAttemptFailure', 'New-WorkerOutcome', 'Get-SeedWorkerAttemptCap', 'Invoke-AssignmentWorkerWithRetry')) {
     $definition = $dispatchAst.Find({
         param($node)
         $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
@@ -358,10 +383,26 @@ function Invoke-AssignmentWorker($Run, $Owner, $CurrentAssignmentId) {
     $script:lastResult = 'fail'
     return [pscustomobject]@{ Success = $false; ExitCode = 1; Output = 'worker failed' }
 }
-function Run-Scenario([string[]]$Steps, [int]$MaxAttempts = 3) {
-    $script:rootDir = Fixture; $script:scenario = $Steps; $script:launches = 0; $script:requeues = 0
+# The run-wide default comes from the same file, so the test follows a change to it.
+$defaultAttempts = $dispatchAst.Find({
+    param($node)
+    $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -eq '$script:SeedDefaultWorkerAttempts'
+}, $true)
+. ([scriptblock]::Create($defaultAttempts.Extent.Text))
+# Scripted results of the per-launch environment check: '' means ready.
+$script:blockers = @()
+$script:environmentChecks = 0
+function Get-SeedEnvironmentBlocker($Run) {
+    $value = if ($script:environmentChecks -lt $script:blockers.Count) { $script:blockers[$script:environmentChecks] } else { '' }
+    $script:environmentChecks++
+    return $value
+}
+function Run-Scenario([string[]]$Steps, [int]$MaxAttempts = 3, $Policy = @{}, [bool]$Live = $false, [string[]]$Blockers = @()) {
+    $script:rootDir = Fixture $Policy; $script:scenario = $Steps; $script:launches = 0; $script:requeues = 0
+    $script:blockers = $Blockers; $script:environmentChecks = 0
     $script:Run = [pscustomobject]@{
         RootDir = $script:rootDir
+        Live = $Live
         DryRun = $false
         PreflightOnly = $false
         Ephemeral = $false
@@ -401,6 +442,57 @@ Case integration 'provider outages are retried without using worker attempts, th
 Case integration 'provider usage limit stops as a budget stop' {
     $o = Run-Scenario @('usage_limit', 'pass')
     Assert-True ($o.StopKind -eq 'budget' -and $script:launches -eq 1) "wrong: $($o|ConvertTo-Json -Compress)"
+}
+Case integration 'the profile attempt limit decides launches and -MaxWorkerAttempts only lowers it' {
+    $failing = @('impl:aaaa', 'impl:bbbb', 'impl:cccc', 'impl:dddd', 'pass')
+    $o = Run-Scenario $failing 0 @{ max_attempts_per_assignment = 2 }
+    Assert-True (-not $o.Success -and $o.Attempts -eq 2 -and $script:launches -eq 2) "profile limit not used: $($o|ConvertTo-Json -Compress)"
+    $o = Run-Scenario $failing 5 @{ max_attempts_per_assignment = 2 }
+    Assert-True ($o.Attempts -eq 2 -and $script:launches -eq 2) "-MaxWorkerAttempts raised the profile limit: $($o|ConvertTo-Json -Compress)"
+    $o = Run-Scenario $failing 1 @{ max_attempts_per_assignment = 2 }
+    Assert-True ($o.Attempts -eq 1 -and $script:launches -eq 1) "-MaxWorkerAttempts did not lower the limit: $($o|ConvertTo-Json -Compress)"
+    $o = Run-Scenario $failing 0
+    Assert-True ($o.Attempts -eq $script:SeedDefaultWorkerAttempts -and $script:launches -eq $script:SeedDefaultWorkerAttempts) "no-limit default wrong: $($o|ConvertTo-Json -Compress)"
+}
+Case integration 'a resumed run only gets the counted attempts that are left, plus grants' {
+    $failing = @('impl:aaaa', 'impl:bbbb', 'impl:cccc', 'pass')
+    $script:rootDir = $null
+    $o = Run-Scenario @('pass') 0 @{ max_attempts_per_assignment = 2 }
+    # An earlier unclassified launch counts as an implementation attempt.
+    $null = Reserve $script:rootDir
+    $script:scenario = $failing; $script:launches = 0
+    $o = Invoke-AssignmentWorkerWithRetry -Run $script:Run -Owner 'tester' -AssignmentId 'task'
+    Assert-True ($o.Attempts -eq 1 -and $script:launches -eq 1) "earlier attempt not subtracted: $($o|ConvertTo-Json -Compress)"
+    $null = Add-HarnessAttemptGrant $script:rootDir 'task' 2 'requirement clarified'
+    $script:scenario = @('impl:eeee', 'impl:ffff', 'impl:gggg', 'pass'); $script:launches = 0
+    $o = Invoke-AssignmentWorkerWithRetry -Run $script:Run -Owner 'tester' -AssignmentId 'task'
+    Assert-True ($o.Attempts -eq 3 -and $script:launches -eq 3) "grant not used by the run: $($o|ConvertTo-Json -Compress)"
+}
+Case integration 'the environment is checked before every launch and a blocked check launches nothing' {
+    $o = Run-Scenario @('impl:aaaa', 'pass') 3 @{} $true
+    Assert-True ($o.Success -and $script:launches -eq 2 -and $script:environmentChecks -eq 2) "not checked per launch: $($o|ConvertTo-Json -Compress)"
+    $o = Run-Scenario @('impl:aaaa', 'pass') 3 @{} $true @('', 'docker (repair_failed): Docker Desktop did not start')
+    Assert-True ($o.StopKind -eq 'needs_operator' -and $o.FailureClass -eq 'environment' -and $script:launches -eq 1 -and $o.Attempts -eq 1) "blocked check launched a worker: $($o|ConvertTo-Json -Compress)"
+    Assert-True ($o.StopReason.Contains('environment not ready before worker launch: docker (repair_failed)')) "reason missing: $($o.StopReason)"
+    $o = Run-Scenario @('pass') 3 @{} $false @('docker (repair_failed): x')
+    Assert-True ($o.Success -and $script:environmentChecks -eq 0) 'non-live run checked the environment'
+}
+
+# Cycle classification (F-32): the same known error catalog as worker attempts.
+$cycleAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'run_harness_cycle.ps1'), [ref]$null, [ref]$null)
+$cycleFunction = $cycleAst.Find({
+    param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-FailureTypeFromLog'
+}, $true)
+. ([scriptblock]::Create($cycleFunction.Extent.Text))
+Case integration 'cycle classifies a Testcontainers Docker failure as environment, not compile (F-32)' {
+    $script:rootDir = Fixture
+    $rootDir = $script:rootDir
+    $docker = Log ("ReserveRoomApplicationTests > contextLoads() FAILED`n    java.lang.IllegalStateException at DefaultCacheAwareContextLoaderDelegate.java:195`n" +
+        "                        Caused by: java.lang.IllegalStateException at DockerClientProviderStrategy.java:274`n`nFAILURE: Build failed with an exception.`nBUILD FAILED in 12s")
+    Assert-True ((Get-FailureTypeFromLog $docker) -eq 'environment') 'docker failure was not environment'
+    $compile = Log "Foo.java:40: error: cannot find symbol`nBUILD FAILED in 3s"
+    Assert-True ((Get-FailureTypeFromLog $compile) -eq 'compile') 'compile failure changed class'
 }
 
 foreach ($name in @('Remove-PreviousFailureSection', 'Requeue-FailedAssignment')) {

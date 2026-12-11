@@ -24,7 +24,8 @@
         "error during connect",
         "dockerDesktopLinuxEngine",
         "docker_engine: The system cannot find the file specified",
-        "Is the docker daemon running"
+        "Is the docker daemon running",
+        "DockerClientProviderStrategy"
       ],
       "repair": "docker-start",
       "note": "Docker Desktop or the Docker daemon is not running."
