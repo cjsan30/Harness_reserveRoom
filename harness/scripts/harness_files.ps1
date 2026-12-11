@@ -262,3 +262,23 @@ function Get-RelativeProjectPath {
 
     return $AbsolutePath
 }
+
+# Engine records store UTC ISO 8601 text. PowerShell 7's ConvertFrom-Json turns that
+# text into DateTime, and the -f operator then prints it in the current culture
+# (Korean AM/PM words that a non-UTF-8 console shows as broken characters). Print one
+# fixed, culture-free local form with its offset instead, on both runtimes.
+function Format-HarnessTimestamp($Value) {
+    if ($null -eq $Value) { return '' }
+    $invariant = [Globalization.CultureInfo]::InvariantCulture
+    $moment = $null
+    if ($Value -is [DateTime]) {
+        $time = $Value
+        if ($time.Kind -eq [DateTimeKind]::Unspecified) { $time = [DateTime]::SpecifyKind($time, [DateTimeKind]::Utc) }
+        $moment = [DateTimeOffset]$time
+    } else {
+        $parsed = [DateTimeOffset]::MinValue
+        if (-not [DateTimeOffset]::TryParse([string]$Value, $invariant, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$parsed)) { return [string]$Value }
+        $moment = $parsed
+    }
+    return $moment.ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss zzz', $invariant)
+}

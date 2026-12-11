@@ -22,7 +22,7 @@ pwsh -NoProfile -File scripts/harness.ps1 test
 | `resume -PlanFile <file>` | get_seed_handoff_resume | 재개 상태와 보고서 생성. 작업자 실행이나 강제 복구 없음 |
 | `resume -PlanFile <file> -Execute` | run_seed_handoff -Resume | 기존 안전한 재개 경로 실행. 불명확한 worker를 강제로 해제하지 않음 |
 | `status` | get_harness_status | 상태 JSON/Markdown 갱신 |
-| `usage` | get_execution_usage | 기록된 사용량 조회; 읽는 동안 budget lease 사용 |
+| `usage` | get_execution_usage | 기록된 사용량 조회; 읽는 동안 budget lease 사용. `-ResetBudget -Reason <text>`는 지금까지의 실행을 전체 한도 계산에서 뺌(기록 유지, 예약 중이면 거부) |
 | `test` | test_harness | 자체 회귀. `-SyntaxOnly`면 구문/JSON만 검사 |
 
 `run`과 `resume`는 대상 루트 내부의 명시적 `-PlanFile`이 필요합니다. 최신 파일을 자동 선택하지 않습니다. `-RequirementsFile`도 루트 내부 파일이어야 합니다. 이 검사는 경로 정규화 기반이며 임의 junction/symlink에 대한 OS sandbox를 제공하는 것은 아닙니다.

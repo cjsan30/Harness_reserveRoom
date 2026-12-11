@@ -109,6 +109,77 @@ function Get-HarnessUsageTotals($Records) {
     }
 }
 
+# Budget resets. The ledger keeps every invocation; a reset only records which
+# completed invocations no longer count toward the run-wide budgets (invocations,
+# tokens, duration). Per-assignment attempts always use the full ledger.
+function Get-HarnessUsageResetPath([string]$RootDir) {
+    $directory = Resolve-HarnessEnginePath $RootDir 'harness/state/usage_resets' 'usage budget resets'
+    return Join-Path $directory 'resets.json'
+}
+
+function Read-HarnessUsageResets([string]$RootDir) {
+    $path = Get-HarnessUsageResetPath $RootDir
+    if (-not (Test-Path -LiteralPath $path)) { return @() }
+    try {
+        $saved = [IO.File]::ReadAllText($path) | ConvertFrom-Json
+    } catch {
+        throw 'invalid usage reset JSON; execution refused'
+    }
+    if ($saved.version -ne 1 -or
+        -not [string]::Equals([IO.Path]::GetFullPath($RootDir), $saved.root, (Get-HarnessPathComparison))) { throw 'invalid usage reset file; execution refused' }
+    foreach ($reset in @($saved.resets)) {
+        if ([string]::IsNullOrWhiteSpace($reset.reason) -or $null -eq $reset.reset_at) { throw 'invalid usage reset; execution refused' }
+        foreach ($id in @($reset.excluded_invocation_ids)) {
+            if ([string]$id -cnotmatch '^[a-f0-9]{32}$') { throw 'invalid usage reset invocation ID; execution refused' }
+        }
+    }
+    return @($saved.resets)
+}
+
+# Records that count toward run-wide budgets: everything not excluded by a reset.
+# A reservation is never excluded because a reset refuses while one exists.
+function Get-HarnessUsageBudgetRecords([string]$RootDir, $Records) {
+    $excluded = @{}
+    foreach ($reset in @(Read-HarnessUsageResets $RootDir)) {
+        foreach ($id in @($reset.excluded_invocation_ids)) { $excluded[[string]$id] = $true }
+    }
+    return @($Records | Where-Object { -not $excluded.ContainsKey([string]$_.invocation_id) })
+}
+
+function Add-HarnessUsageBudgetReset([string]$RootDir, [string]$Reason, [string]$Source = 'cli') {
+    if ([string]::IsNullOrWhiteSpace($Reason)) { throw 'a reason is required for a budget reset' }
+    $Reason = Protect-HarnessSecretText $Reason.Trim()
+    if ($Reason.Length -gt 500) { $Reason = $Reason.Substring(0, 500) }
+    $lease = Acquire-HarnessLock (Get-HarnessLockRoot $RootDir) 'execution_budget'
+    if ($null -eq $lease) { throw 'execution accounting is busy; reset not recorded' }
+    try {
+        $records = @(Read-HarnessUsageRecords $RootDir)
+        # An unfinished reservation may still be running or unconfirmed: fail closed.
+        if (@($records | Where-Object { $_.status -ceq 'reserved' }).Count -gt 0) {
+            throw 'an invocation is still reserved; resolve it before resetting the budget'
+        }
+        $resets = @(Read-HarnessUsageResets $RootDir)
+        $counting = @(Get-HarnessUsageBudgetRecords $RootDir $records)
+        if ($counting.Count -eq 0) { throw 'no counted invocations to reset' }
+        $before = Get-HarnessUsageTotals $counting
+        $reset = [pscustomobject]@{
+            reason = $Reason
+            source = $Source
+            reset_at = [DateTime]::UtcNow.ToString('o')
+            invocations_before = $before.invocation_count
+            known_tokens_before = $before.known_total_tokens
+            excluded_invocation_ids = @($counting | ForEach-Object { [string]$_.invocation_id })
+        }
+        $saved = [pscustomobject]@{
+            version = 1
+            root = [IO.Path]::GetFullPath($RootDir)
+            resets = @($resets + $reset)
+        }
+        Write-Utf8File (Get-HarnessUsageResetPath $RootDir) ($saved | ConvertTo-Json -Depth 6)
+    } finally { Release-HarnessLock $lease }
+    return $reset
+}
+
 function New-HarnessUsageReservation([string]$RootDir, $WorkerRecord) {
     if ($WorkerRecord.invocation_id -cnotmatch '^[a-f0-9]{32}$') { throw 'invalid usage invocation ID' }
     $contract = Get-HarnessWorkerProviderContract $WorkerRecord
@@ -117,7 +188,8 @@ function New-HarnessUsageReservation([string]$RootDir, $WorkerRecord) {
     try {
         $policy = Get-HarnessExecutionPolicy $RootDir
         $records = @(Read-HarnessUsageRecords $RootDir)
-        $totals = Get-HarnessUsageTotals $records
+        # Run-wide budgets skip invocations an operator reset; attempts use every record.
+        $totals = Get-HarnessUsageTotals @(Get-HarnessUsageBudgetRecords $RootDir $records)
         $attempts = @($records | Where-Object { $_.assignment_id -ceq $WorkerRecord.assignment_id -and $_.owner -ceq $WorkerRecord.owner }).Count
         if (@($records | Where-Object { $_.invocation_id -ceq $WorkerRecord.invocation_id }).Count) { throw 'duplicate usage reservation' }
         # Messages start with 'execution budget reached:' so the dispatcher can report the

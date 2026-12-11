@@ -39,7 +39,7 @@
     $('metric-approvals').textContent=data.alerts.some(a=>a.code==='approvals_invalid'||a.code==='collection_failed')?'—':number(s.approval_requests);
     const u=data.usage,valid=u?.status==='ok';
     $('metric-tokens').textContent=valid?number(u.totals.known_total_tokens):'확인 불가';
-    $('usage-note').textContent=valid?'미확정 '+number(u.totals.unknown_usage_count)+'회 · 총 '+number(u.totals.invocation_count)+'회 호출':'사용량 기록을 집계하지 못했습니다.';
+    $('usage-note').textContent=valid?'미확정 '+number(u.totals.unknown_usage_count)+'회 · 총 '+number(u.totals.invocation_count)+'회 호출'+(u.budget_totals&&u.budget_totals.invocation_count!==u.totals.invocation_count?' · 한도 계산 '+number(u.budget_totals.invocation_count)+'회 (초기화 이후)':''):'사용량 기록을 집계하지 못했습니다.';
     $('task-summary').textContent='완료 '+s.passed+' · 진행 '+s.in_progress+' · 대기 '+s.queued+' · 실패 '+s.failed+' · 확인 필요 '+s.unconfirmed;
     renderTasks();
     const attention=$('attention');attention.replaceChildren();
