@@ -228,7 +228,8 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 
 | 구현 파일 | 역할 |
 | --- | --- |
-| [test_harness.ps1](../scripts/test_harness.ps1) | PowerShell 구문·JSON 검사와 안전성 테스트의 공통 진입점 |
+| [test_harness.ps1](../scripts/test_harness.ps1) | PowerShell 구문·JSON·공백 스타일 검사와 회귀 스위트의 공통 진입점. 스위트는 기본 4개씩 별도 프로세스로 동시에 실행하고(`-MaxParallel 1`이면 하나씩), 결과는 정해진 순서로 출력 |
+| [whitespace_style.ps1](../scripts/whitespace_style.ps1) | PSScriptAnalyzer `PSUseConsistentWhitespace` 기본 규칙과 같은 공백 검사(의존성 없음, 읽기 전용). `-SyntaxOnly`가 모든 엔진 스크립트에 적용 |
 | [test_harness_safety.ps1](../scripts/test_harness_safety.ps1) | 격리 Git 저장소, fake GitHub CLI, 별도 프로세스로 승인·민감정보·잠금·원자적 저장 검증 |
 | [test_project_adapter.ps1](../scripts/test_project_adapter.ps1) | Java 프리셋 wrapper 명령·표준 경로, worker 문서 목록, 기존 ignore 파일 병합, 문서 템플릿 치환, preflight 자리표시자 경고, bootstrap 템플릿 후보 |
 | [test_project_init.ps1](../scripts/test_project_init.ps1) | 프로젝트 초기화 회귀: intake 양식 생성, 미작성 intake 차단, 작성된 intake 검토·첫 커밋 안내, intake 시작 전체 흐름(프로필·문서·env manifest·seed plan), seed 없는 시작 중단, 언어 프리셋 10종, Maven wrapper, 프리셋 목록, 커밋 없을 때만 첫 커밋 안내, `harness init -IntakeFile`(검토만·시작) |
