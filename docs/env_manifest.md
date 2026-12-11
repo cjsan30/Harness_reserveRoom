@@ -22,7 +22,8 @@ Tests do not need these: Testcontainers provides PostgreSQL and test resources p
 
 ## External Dependencies
 
-- Docker (Testcontainers PostgreSQL for tests)
+- Docker (Testcontainers PostgreSQL for tests, image `postgres:18`)
+- PostgreSQL extension `btree_gist`, created by a Flyway migration for the reservation exclusion constraints. A real database user needs permission to create it, or an administrator creates it in advance.
 
 ## Secrets And Access
 
