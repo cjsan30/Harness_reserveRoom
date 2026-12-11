@@ -6,7 +6,7 @@ param(
     [switch]$DryRun,
     [switch]$PreflightOnly,
     [switch]$Resume,
-    [int]$MaxWorkerAttempts = 3,
+    [int]$MaxWorkerAttempts = 0,
     [int]$StaleAfterSeconds = 7200,
     [switch]$StopOnWorkerFailure,
     [switch]$SkipAutoAdvanceGit,

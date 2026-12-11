@@ -33,7 +33,7 @@ pwsh -NoProfile -File scripts/harness.ps1 test
 
 init은 파일만 씁니다. 저장소에 커밋이 없으면 마지막에 첫 커밋 명령(`bootstrap_initial_commit.ps1 -DryRun`, `-Commit -RequestApproval`)을 안내합니다.
 
-`run` 및 `resume -Execute` 옵션: `-Model`, `-MaxWorkerAttempts`, `-StaleAfterSeconds`, `-Ephemeral`, `-DryRun`, `-PreflightOnly`, `-StopOnWorkerFailure`, `-SkipAutoAdvanceGit`. 양의 정수가 아닌 제한, 중복·알 수 없는 옵션, `-DryRun`과 `-PreflightOnly` 동시 지정은 거부합니다. 보고서만 조회하는 `resume`에 worker 실행 옵션을 붙여도 거부합니다.
+`run` 및 `resume -Execute` 옵션: `-Model`, `-MaxWorkerAttempts`, `-StaleAfterSeconds`, `-Ephemeral`, `-DryRun`, `-PreflightOnly`, `-StopOnWorkerFailure`, `-SkipAutoAdvanceGit`. `-MaxWorkerAttempts`는 프로필 `max_attempts_per_assignment`를 낮추기만 하고, 생략하면 프로필 한도를 씁니다. 양의 정수가 아닌 제한, 중복·알 수 없는 옵션, `-DryRun`과 `-PreflightOnly` 동시 지정은 거부합니다. 보고서만 조회하는 `resume`에 worker 실행 옵션을 붙여도 거부합니다.
 
 ## 미리보기
 

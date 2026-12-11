@@ -13,6 +13,7 @@ function Get-HarnessExecutionPolicy([string]$RootDir) {
         billing_mode = 'unknown'
         max_invocations = $null
         max_attempts_per_assignment = $null
+        max_uncounted_attempts_per_assignment = $null
         max_concurrent_workers = $null
         max_total_tokens = $null
         max_total_duration_seconds = $null
@@ -25,7 +26,7 @@ function Get-HarnessExecutionPolicy([string]$RootDir) {
         }
     }
     if ($policy.billing_mode -cnotin @('unknown', 'subscription', 'api')) { throw 'invalid execution policy billing_mode' }
-    foreach ($name in @('max_invocations', 'max_attempts_per_assignment', 'max_concurrent_workers', 'max_total_tokens', 'max_total_duration_seconds')) {
+    foreach ($name in @('max_invocations', 'max_attempts_per_assignment', 'max_uncounted_attempts_per_assignment', 'max_concurrent_workers', 'max_total_tokens', 'max_total_duration_seconds')) {
         if ($null -ne $policy[$name] -and -not (Test-HarnessUsageInteger $policy[$name])) { throw "execution policy $name must be null or a nonnegative integer" }
     }
     # A running worker is stopped after this many seconds; 0 would kill every run, so it is refused.
@@ -128,6 +129,14 @@ function New-HarnessUsageReservation([string]$RootDir, $WorkerRecord) {
             $attemptStatus = Get-HarnessAssignmentAttemptStatus $RootDir $WorkerRecord.assignment_id $records $policy
             if ($attemptStatus.counted -ge $attemptStatus.limit) {
                 throw ("execution budget reached: max_attempts_per_assignment ({0} of {1} counted attempts used for {2}; grant more with: harness.ps1 attempts -AssignmentId {2} -Grant 1 -Reason <text>)" -f $attemptStatus.counted, $attemptStatus.limit, $WorkerRecord.assignment_id)
+            }
+        }
+        if ($null -ne $policy.max_uncounted_attempts_per_assignment) {
+            # Relaunches after environment, provider or permission stops are not the worker's
+            # fault, but each one is still a paid run. This caps them across runs and resumes.
+            $attemptStatus = Get-HarnessAssignmentAttemptStatus $RootDir $WorkerRecord.assignment_id $records $policy
+            if ($attemptStatus.not_counted -ge $attemptStatus.uncounted_limit) {
+                throw ("execution budget reached: max_uncounted_attempts_per_assignment ({0} of {1} uncounted attempts used for {2}; fix the cause, then grant more with: harness.ps1 attempts -AssignmentId {2} -Grant 1 -Reason <text>)" -f $attemptStatus.not_counted, $attemptStatus.uncounted_limit, $WorkerRecord.assignment_id)
             }
         }
         if ($null -ne $policy.max_concurrent_workers -and $totals.reserved_count -ge $policy.max_concurrent_workers) { throw ("execution budget reached: max_concurrent_workers ({0} of {1} running)" -f $totals.reserved_count, $policy.max_concurrent_workers) }

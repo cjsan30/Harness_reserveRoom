@@ -226,7 +226,7 @@ Initial multi-owner implementation can be seeded from a `manager-main` plan file
 - stale `in_progress` assignments without an active invoke lock are recovered back to `inbox`
 - live worker execution expects an assignment-specific feature branch and uses an isolated worktree under `harness/state/worktrees`
 - serial seed handoff still dispatches one assignment at a time, but each live run now uses its own isolated worktree instead of the shared repository root
-- live seed handoff can keep going after worker failure by requeueing the failed assignment until `MaxWorkerAttempts` is reached
+- live seed handoff can keep going after worker failure by requeueing the failed assignment until the profile `max_attempts_per_assignment` (or a lower `MaxWorkerAttempts`) is reached; the environment is checked before every worker launch
 - live seed handoff appends previous worker output into the retry packet so the next attempt can analyze the failure before changing code
 - resume mode skips already passing assignments, requeues failed assignments, and leaves actively running assignments alone
 - Telegram notification tokens and chat ids must come from environment variables, not committed files

@@ -93,6 +93,16 @@ function Get-FailureTypeFromLog {
         return "worker"
     }
 
+    # Worker attempts and this cycle share the engine's known error catalog (F-32), so a
+    # known environment signature (for example Docker not running) wins over generic
+    # words such as "build failed". An unreadable catalog only skips this step here;
+    # worker attempts still refuse it.
+    $catalog = @()
+    try { $catalog = @(Get-HarnessKnownErrorCatalog $rootDir) } catch { $catalog = @() }
+    if ($null -ne (Find-HarnessKnownError $catalog 'validation' $text @('environment'))) {
+        return "environment"
+    }
+
     if ($text -match (($secretPatterns | ForEach-Object { [Regex]::Escape($_) }) -join "|")) {
         return "secret"
     }

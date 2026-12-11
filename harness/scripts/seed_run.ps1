@@ -52,8 +52,9 @@ function New-SeedRunContext {
         ApprovalCandidate = $null
     }
 
-    if ($run.MaxWorkerAttempts -lt 1) {
-        throw "MaxWorkerAttempts must be at least 1"
+    # 0 means not given: the profile's max_attempts_per_assignment decides.
+    if ($run.MaxWorkerAttempts -lt 0) {
+        throw "MaxWorkerAttempts must not be negative"
     }
     if ($run.ProviderRetryDelaySeconds -lt 0) {
         throw "ProviderRetryDelaySeconds must not be negative"
@@ -144,6 +145,10 @@ function Add-SeedResultRow {
     }) | Out-Null
 }
 
+function Format-SeedEnvironmentBlocker($Readiness) {
+    return ((@($Readiness.requirements | Where-Object { $_.state -notin @('ok', 'repaired') }) | ForEach-Object { "$($_.id) ($($_.state)): $($_.message)" }) -join "; ")
+}
+
 # Checks declared tools before any worker spends tokens; declared repairs run here.
 function Assert-SeedEnvironmentReady {
     param(
@@ -160,9 +165,24 @@ function Assert-SeedEnvironmentReady {
     }
     if ($readiness.status -eq "blocked") {
         $Run.StopKind = "needs_operator"
-        $Run.StopReason = "environment not ready before any worker launch: " + ((@($readiness.requirements | Where-Object { $_.state -notin @('ok', 'repaired') }) | ForEach-Object { "$($_.id) ($($_.state)): $($_.message)" }) -join "; ")
+        $Run.StopReason = "environment not ready before any worker launch: " + (Format-SeedEnvironmentBlocker $readiness)
         throw $Run.StopReason
     }
+}
+
+# The same check before each worker launch, without output: returns the blocking
+# requirements, or an empty string when the launch may go ahead (declared repairs run first).
+function Get-SeedEnvironmentBlocker {
+    param(
+        [Parameter(Mandatory = $true)]
+        $Run
+    )
+
+    $readiness = Get-HarnessEnvironmentReadiness $Run.RootDir -Repair
+    if ($readiness.status -eq "blocked") {
+        return (Format-SeedEnvironmentBlocker $readiness)
+    }
+    return ""
 }
 
 # Validates one plan block against the profile and resolves its work area and validation.

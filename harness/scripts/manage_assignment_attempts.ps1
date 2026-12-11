@@ -40,9 +40,15 @@ $limitText = if ($null -eq $status.limit) {
 } else {
     "$($status.counted) of $($status.limit) counted (policy $($status.policy_limit) + granted $($status.granted_extra))"
 }
+$uncountedText = if ($null -eq $status.uncounted_limit) {
+    'no limit'
+} else {
+    "$($status.not_counted) of $($status.uncounted_limit) (policy $($status.uncounted_policy_limit) + granted $($status.granted_extra))"
+}
 Write-Output "assignment: $AssignmentId"
 Write-Output "invocations: $($status.invocations) (not counted: $($status.not_counted))"
 Write-Output "attempt limit: $limitText"
+Write-Output "uncounted attempt limit: $uncountedText"
 foreach ($attempt in $report.attempts) {
     Write-Output ("- {0} {1}/{2} counts={3}: {4}" -f $attempt.classified_at, $attempt.class, $attempt.kind, ([string]$attempt.counts).ToLowerInvariant(), $attempt.summary)
 }

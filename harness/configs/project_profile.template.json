@@ -31,6 +31,7 @@
     "billing_mode": "unknown",
     "max_invocations": null,
     "max_attempts_per_assignment": null,
+    "max_uncounted_attempts_per_assignment": null,
     "max_concurrent_workers": null,
     "max_total_tokens": null,
     "max_total_duration_seconds": null,

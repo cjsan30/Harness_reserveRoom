@@ -215,6 +215,31 @@ function New-WorkerOutcome {
     }
 }
 
+# Launches per assignment in one run when neither the profile nor -MaxWorkerAttempts sets a limit.
+$script:SeedDefaultWorkerAttempts = 3
+
+# Worker launches allowed for one assignment in this run. The profile's
+# max_attempts_per_assignment (plus grants) is the limit; -MaxWorkerAttempts can only lower it.
+function Get-SeedWorkerAttemptCap {
+    param(
+        [Parameter(Mandatory = $true)]
+        $Run,
+        [Parameter(Mandatory = $true)]
+        [string]$AssignmentId
+    )
+
+    $requested = [int]$Run.MaxWorkerAttempts
+    $status = Get-HarnessAssignmentAttemptStatus $Run.RootDir $AssignmentId
+    if ($null -eq $status.limit) {
+        if ($requested -gt 0) { return $requested }
+        return $script:SeedDefaultWorkerAttempts
+    }
+    # With no attempt left, one launch still runs so the reservation reports the limit.
+    $cap = [Math]::Max(1, [int]$status.remaining)
+    if ($requested -gt 0 -and $requested -lt $cap) { $cap = $requested }
+    return $cap
+}
+
 function Invoke-AssignmentWorkerWithRetry {
     param(
         [Parameter(Mandatory = $true)]
@@ -230,8 +255,20 @@ function Invoke-AssignmentWorkerWithRetry {
     $environmentRepairs = 0
     $lastError = ""
     $lastClass = "none"
-    while ($attempt -lt $Run.MaxWorkerAttempts) {
+    $attemptCap = 1
+    if (-not ($Run.DryRun -or $Run.PreflightOnly)) {
+        $attemptCap = Get-SeedWorkerAttemptCap -Run $Run -AssignmentId $AssignmentId
+    }
+    while ($attempt -lt $attemptCap) {
         $attempt += 1
+        if ($Run.Live) {
+            # Checked before every paid launch: Docker stopping mid-run would otherwise
+            # cost a whole worker run before validation noticed.
+            $blocker = Get-SeedEnvironmentBlocker -Run $Run
+            if ($blocker) {
+                return New-WorkerOutcome -Success $false -Attempts ($attempt - 1) -Result "fail" -ErrorText $blocker -StopKind "needs_operator" -StopReason ("environment not ready before worker launch: " + $blocker) -FailureClass "environment"
+            }
+        }
         $workerResult = Invoke-AssignmentWorker -Run $Run -Owner $Owner -CurrentAssignmentId $AssignmentId
         $state = Get-AssignmentLifecycleRecord -Run $Run -Owner $Owner -AssignmentId $AssignmentId
 
@@ -287,7 +324,7 @@ function Invoke-AssignmentWorkerWithRetry {
             return New-WorkerOutcome -Success $false -Attempts $attempt -Result "fail" -ErrorText $lastError -StopKind $kind -StopReason $decision.reason -FailureClass $lastClass
         }
 
-        if ($attempt -ge $Run.MaxWorkerAttempts) {
+        if ($attempt -ge $attemptCap) {
             break
         }
 

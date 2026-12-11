@@ -38,7 +38,7 @@ function Write-SeedDispatchSummary {
 - dispatch_mode: $($Plan.DispatchMode)
 - invoke_mode: $($Run.InvokeMode)
 - resume: $(if ($Run.Resume) { "true" } else { "false" })
-- max_worker_attempts: $($Run.MaxWorkerAttempts)
+- max_worker_attempts: $(if ($Run.MaxWorkerAttempts -gt 0) { $Run.MaxWorkerAttempts } else { "profile" })
 - stale_after_seconds: $($Run.StaleAfterSeconds)
 - stop_on_worker_failure: $(if ($Run.StopOnWorkerFailure) { "true" } else { "false" })
 - auto_advance_git: $(if ($Run.SkipAutoAdvanceGit) { "false" } else { "true" })

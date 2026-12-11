@@ -7,7 +7,8 @@ param(
     [switch]$DryRun,
     [switch]$PreflightOnly,
     [switch]$Resume,
-    [int]$MaxWorkerAttempts = 3,
+    # 0: the profile's max_attempts_per_assignment decides. A value can only lower it.
+    [int]$MaxWorkerAttempts = 0,
     # Wait before retrying an attempt that failed on a temporary provider outage or rate limit.
     [int]$ProviderRetryDelaySeconds = 60,
     [int]$StaleAfterSeconds = 7200,
@@ -52,6 +53,12 @@ if ($null -eq $plan) {
 }
 
 $owners = Get-ProjectObjectProperty -Object (Get-ProjectProfile -RootDir $Run.RootDir) -Name "owners"
+if ($Run.MaxWorkerAttempts -gt 0) {
+    $profileAttempts = (Get-HarnessExecutionPolicy $Run.RootDir).max_attempts_per_assignment
+    if ($null -ne $profileAttempts -and $Run.MaxWorkerAttempts -gt [int]$profileAttempts) {
+        Write-Output "note: -MaxWorkerAttempts $($Run.MaxWorkerAttempts) is above the profile max_attempts_per_assignment $profileAttempts; the profile limit applies (grant more with: harness.ps1 attempts)"
+    }
+}
 $dispatchLock = Acquire-HarnessLock -LockRoot $Run.LockRoot -LockName ("seed_dispatch_" + $plan.Id) -MaxAgeSeconds 1800
 if ($null -eq $dispatchLock) {
     Write-Output "seed dispatch lock is already held for plan: $($plan.Id)"
