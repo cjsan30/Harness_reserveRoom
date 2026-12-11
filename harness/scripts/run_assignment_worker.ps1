@@ -11,12 +11,12 @@ if ($null -eq $lease) { throw 'worker lease is already held' }
 try {
     $record = Get-AssignmentWorkerRecord $RootDir $AssignmentId
     if ($null -eq $record -or $record.invocation_id -cne $InvocationId -or $record.status -cne 'starting') { throw 'worker launch intent is not current' }
-    $null=Get-HarnessWorkerProviderContract $record
+    $null = Get-HarnessWorkerProviderContract $record
     $record.status = 'running'
     $record.worker_pid = $PID
     $record.worker_started_at = (Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')
-    $nativeIdentity=Get-HarnessLinuxProcessIdentity $PID
-    if($nativeIdentity){$record|Add-Member -NotePropertyName worker_process_identity -NotePropertyValue $nativeIdentity -Force}
+    $nativeIdentity = Get-HarnessLinuxProcessIdentity $PID
+    if ($nativeIdentity) { $record | Add-Member -NotePropertyName worker_process_identity -NotePropertyValue $nativeIdentity -Force }
     Write-Utf8File $paths.Record ($record | ConvertTo-Json -Depth 8)
     $promptFile = Resolve-ProjectPath $RootDir $record.prompt_file 'worker prompt'
     $logFile = Resolve-ProjectPath $RootDir $record.log_file 'worker log'
@@ -36,7 +36,9 @@ try {
     if ($null -ne $record.PSObject.Properties['timeout_seconds']) { $timeoutSeconds = $record.timeout_seconds }
     $timeoutMarker = $paths.Record + '.timeout'
     $doneMarker = $paths.Record + '.done'
-    foreach ($marker in @($timeoutMarker, $doneMarker)) { if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force } }
+    foreach ($marker in @($timeoutMarker, $doneMarker)) {
+        if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
+    }
     $watchdog = $null
     if ($null -ne $timeoutSeconds) {
         $watchdogArguments = @('-NoProfile')
@@ -60,21 +62,29 @@ try {
         $watchdog.StandardInput.Close()
     }
     $duration = [Diagnostics.Stopwatch]::StartNew()
-    $previousOutputEncoding=$OutputEncoding
-    $previousConsoleEncoding=[Console]::OutputEncoding
+    $previousOutputEncoding = $OutputEncoding
+    $previousConsoleEncoding = [Console]::OutputEncoding
     Push-Location -LiteralPath $executionRoot
     try {
         # Stream to the log here so a dead parent cannot cause a broken output pipe.
         $ErrorActionPreference = 'Continue'
-        $OutputEncoding=New-Object System.Text.UTF8Encoding($false)
-        [Console]::OutputEncoding=$OutputEncoding
+        $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+        [Console]::OutputEncoding = $OutputEncoding
         $global:LASTEXITCODE = 0
         # The last output time tells a hung command apart from a worker still busy at timeout.
         $lastOutputAt = [DateTime]::UtcNow
-        $prompt | & $executable @workerArguments 2>&1 | ForEach-Object { $lastOutputAt = [DateTime]::UtcNow; Append-Utf8File $logFile (Protect-HarnessSecretText $_.ToString()) -ErrorAction Stop }
+        $prompt | & $executable @workerArguments 2>&1 | ForEach-Object {
+            $lastOutputAt = [DateTime]::UtcNow
+            Append-Utf8File $logFile (Protect-HarnessSecretText $_.ToString()) -ErrorAction Stop
+        }
         $code = $LASTEXITCODE
         $idleSecondsAtExit = ([DateTime]::UtcNow - $lastOutputAt).TotalSeconds
-    } finally { $ErrorActionPreference = 'Stop'; $OutputEncoding=$previousOutputEncoding; [Console]::OutputEncoding=$previousConsoleEncoding; Pop-Location }
+    } finally {
+        $ErrorActionPreference = 'Stop'
+        $OutputEncoding = $previousOutputEncoding
+        [Console]::OutputEncoding = $previousConsoleEncoding
+        Pop-Location
+    }
     $duration.Stop()
     if ($null -ne $watchdog) {
         [IO.File]::WriteAllText($doneMarker, [DateTime]::UtcNow.ToString('o'))
@@ -87,9 +97,9 @@ try {
         $record | Add-Member -NotePropertyName idle_seconds_at_exit -NotePropertyValue ([Math]::Round($idleSecondsAtExit, 1)) -Force
         Append-Utf8File $logFile "Harness: worker exceeded max_invocation_seconds=$timeoutSeconds; provider process tree stopped."
     }
-    $providerResult=Get-HarnessProviderResult $record $logFile $code
+    $providerResult = Get-HarnessProviderResult $record $logFile $code
     Complete-HarnessUsageReservation $RootDir $record $logFile $code $duration.Elapsed.TotalSeconds $providerResult
-    $record|Add-Member -NotePropertyName provider_result -NotePropertyValue $providerResult -Force
+    $record | Add-Member -NotePropertyName provider_result -NotePropertyValue $providerResult -Force
     $record.status = 'exited'
     $record.exit_code = $code
     Write-Utf8File $paths.Record ($record | ConvertTo-Json -Depth 8)

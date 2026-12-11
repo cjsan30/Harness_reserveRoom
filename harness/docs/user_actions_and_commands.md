@@ -118,8 +118,6 @@ The user must make sure these are ready before live Codex workers run:
 - seed dry-run passes when using seed assignments
 - Git has a committed baseline `HEAD`
 - required non-secret setup and mock/local strategy are documented
-- reproducible development environment and service contract are generated when the project has external runtime dependencies
-- security baseline and pre-commit baseline are generated before shared development
 - real secrets are available outside Git when live integrations require them
 
 Seed dry-run can run before the first commit. Live worker dispatch cannot.
@@ -213,19 +211,20 @@ Use status and resume reports to decide the next command:
 8. Approve final `main` merge only after final gate and approval request.
 9. If using hybrid PR control, open the PR, wait for required GitHub checks, then merge through the harness PR wrapper.
 10. If using GitHub server enforcement, install and audit the GitHub ruleset after the repository is connected.
-11. Generate dev environment, service contract, CI matrix/cache, and release provenance workflows when the project is ready for shared development or release.
-12. Generate security baseline and pre-commit baseline before opening the repository to repeated PR work.
+11. Generate the CI matrix/cache workflow when the project is ready for shared development.
 
 ## Common Commands
 
 ### Intake
 
 ```powershell
-pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -CreateTemplate
-pwsh -NoProfile -File harness/scripts/review_project_intake.ps1 -IntakeFile docs/project_intake.md -RequireSeedPlan
-pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun
-pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun -AllowDeferredClarifications
+pwsh -NoProfile -File harness/scripts/harness.ps1 init -CreateTemplate
+pwsh -NoProfile -File harness/scripts/harness.ps1 init -IntakeFile docs/project_intake.md -ReviewOnly
+pwsh -NoProfile -File harness/scripts/harness.ps1 init -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun
+pwsh -NoProfile -File harness/scripts/harness.ps1 init -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun -AllowDeferredClarifications
 ```
+
+`start_from_intake.ps1` and `review_project_intake.ps1` remain available with the same options. Init writes files only; while the repository has no commit it ends by pointing to `bootstrap_initial_commit.ps1`.
 
 ### Environment Manifest
 
@@ -269,34 +268,14 @@ pwsh -NoProfile -File harness/scripts/audit_git_remote_auth.ps1 -CheckGitHubApi
 pwsh -NoProfile -File harness/scripts/bootstrap_initial_commit.ps1 -DryRun
 ```
 
-### Platform Engineering
+### CI Workflow
 
 ```powershell
-pwsh -NoProfile -File harness/scripts/install_dev_environment.ps1 -Force
-pwsh -NoProfile -File harness/scripts/audit_dev_environment.ps1
-pwsh -NoProfile -File harness/scripts/install_service_contract.ps1 -Preset postgres-redis -Force
-pwsh -NoProfile -File harness/scripts/audit_service_contract.ps1
-pwsh -NoProfile -File harness/scripts/run_service_contract.ps1 -Action up
-pwsh -NoProfile -File harness/scripts/run_service_contract.ps1 -Action down
 pwsh -NoProfile -File harness/scripts/install_github_actions_workflow.ps1 -Force
 pwsh -NoProfile -File harness/scripts/audit_ci_matrix.ps1
-pwsh -NoProfile -File harness/scripts/install_release_provenance_workflow.ps1 -Force
-pwsh -NoProfile -File harness/scripts/audit_release_provenance.ps1
 ```
 
-`install_dev_environment.ps1` writes `.devcontainer/devcontainer.json` and `harness/project/configs/toolchain_manifest.json` from the active profile. `install_service_contract.ps1` writes a disposable local/CI service contract and optional `docker-compose.harness.yml`; never put production credentials there. The CI workflow keeps `Harness CI` as the required-check aggregator while matrix jobs run stack-specific cache and setup steps. The release provenance workflow uploads release artifacts and uses GitHub artifact attestations.
-
-### Security And Pre-commit
-
-```powershell
-pwsh -NoProfile -File harness/scripts/install_security_baseline.ps1 -Force
-pwsh -NoProfile -File harness/scripts/audit_security_baseline.ps1
-pwsh -NoProfile -File harness/scripts/audit_security_baseline.ps1 -CheckGitHubSecuritySettings
-pwsh -NoProfile -File harness/scripts/install_precommit_baseline.ps1 -Force
-pwsh -NoProfile -File harness/scripts/audit_precommit_baseline.ps1
-```
-
-`install_security_baseline.ps1` writes Dependabot, CodeQL when the active stack is supported, OpenSSF Scorecard, and `harness/project/configs/security_baseline.json`. Secret scanning and push protection are GitHub repository settings, so `audit_security_baseline.ps1 -CheckGitHubSecuritySettings` checks them through `gh` when repository access is available. `install_precommit_baseline.ps1` writes `.pre-commit-config.yaml` for lightweight formatting, file size, YAML/JSON, private-key, line-ending, and stack-specific quick checks. Harness Git hooks still own branch/gate/push/merge governance.
+The CI workflow keeps `Harness CI` as the required-check aggregator while matrix jobs run stack-specific cache and setup steps.
 
 ### Live And Resume Handoff
 
@@ -413,8 +392,6 @@ sh scripts/run_operational_smoke.sh
 sh scripts/run_git_hook_smoke.sh
 sh scripts/run_pr_control_smoke.sh
 sh scripts/run_github_policy_smoke.sh
-sh scripts/run_platform_engineering_smoke.sh
-sh scripts/run_security_quality_smoke.sh
 ```
 
 Linux/macOS shell wrappers and Git hooks automatically put PowerShell runtime cache/data/config files under `${TMPDIR:-/tmp}/codex-harness-xdg/` so Git gate checks do not see those files as repository changes. Set `CODEX_HARNESS_XDG_ROOT` only if you need a different writable location.
@@ -435,12 +412,7 @@ Linux/macOS shell wrappers and Git hooks automatically put PowerShell runtime ca
 - `harness/reports/agent_runs/`
 - `harness/reports/live_dispatch_log.md`
 - `harness/reports/notifications_log.md`
-- `harness/reports/dev_environment_audit.md`
-- `harness/reports/service_contract_audit.md`
 - `harness/reports/ci_matrix_audit.md`
-- `harness/reports/release_provenance_audit.md`
-- `harness/reports/security_baseline_audit.md`
-- `harness/reports/precommit_baseline_audit.md`
 - `harness/state/notifications/last_notification.json`
 # Worker 중단과 큐 복구 추가 안내 (2026-10-15)
 
@@ -494,5 +466,3 @@ seed 실행이 멈추거나(`needs_operator`, `repeated_failure`) 비용 한도�
 - 알림을 시도할 때마다 `harness/reports/notifications_log.md`에 남깁니다. 보내지 않았으면 `skipped`와 이유, 실패했으면 `failed`와 추정 원인(토큰 오류, 채팅 없음·`/start` 안 함, 봇 차단, 요청 제한, 네트워크)을 적습니다.
 - 방해 금지 시간에는 지금은 **소리 없이** 전달합니다(Telegram `disable_notification`, Discord 무음 플래그). 재알림 간격·횟수·대기 상한은 저장만 되며, 대기하며 재알림을 보내는 기능은 다음 단계(Telegram 원격 조작)에서 사용합니다.
 - 전체 끄기: `HARNESS_NOTIFY_DISABLED=true`.
-
-

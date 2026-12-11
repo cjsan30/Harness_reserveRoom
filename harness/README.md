@@ -61,6 +61,7 @@ PowerShell 구문·JSON 검사와 격리된 Git 저장소의 안전성 회귀 �
 실제 AI나 GitHub API를 호출하지 않으며 결과는 `.test-output/<run-id>/results.json`에 남깁니다.
 구문 검사만 실행하려면 `-SyntaxOnly`를 사용합니다.
 Windows PowerShell 5.1에서는 필요 시 현재 프로세스에만 적용되는 `-ExecutionPolicy Bypass`로 실행합니다.
+엔진이 지켜야 하는 불변 규칙 I1~I10과 각 규칙을 확인하는 테스트는 [불변 규칙·테스트 대응표](docs/invariant_tests.md)에 있으며, 표의 테스트 이름은 회귀 테스트가 자동으로 확인합니다.
 
 첫 개선 묶음은 승인 범위 검사, intake 민감정보 복사 차단, 소유권 잠금과 원자적 파일 저장입니다.
 기존 설치의 변경 사항과 남은 작업은 [개선 진행표](docs/improvement_backlog.md)에 있습니다.
@@ -87,8 +88,6 @@ sh scripts/run_operational_smoke.sh
 sh scripts/run_git_hook_smoke.sh
 sh scripts/run_pr_control_smoke.sh
 sh scripts/run_github_policy_smoke.sh
-sh scripts/run_platform_engineering_smoke.sh
-sh scripts/run_security_quality_smoke.sh
 ```
 
 각 테스트의 조건과 범위는 [스크립트 설명](scripts/README.md)을 참고하세요.

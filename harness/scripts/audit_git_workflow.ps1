@@ -18,7 +18,11 @@ $branchInfo = Get-GitBranchDescriptor -RootDir $rootDir
 $issues = Get-GitBranchAuditIssues -RootDir $rootDir -State $state -BranchName $branchInfo.Name
 $status = if ($issues.Count -eq 0) { "pass" } else { "fail" }
 
-$issueLines = if ($issues.Count -eq 0) { "- none" } else { ($issues | ForEach-Object { "- $_" }) -join [Environment]::NewLine }
+$issueLines = if ($issues.Count -eq 0) {
+    "- none"
+} else {
+    ($issues | ForEach-Object { "- $_" }) -join [Environment]::NewLine
+}
 $report = @"
 # Git Workflow Audit
 

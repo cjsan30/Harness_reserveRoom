@@ -4,53 +4,13 @@ param(
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "harness_common.ps1")
-. (Join-Path $PSScriptRoot "intake_safety.ps1")
+. (Join-Path $PSScriptRoot "intake_document.ps1")
 
 $rootDir = Get-HarnessRoot -ScriptDirectory $PSScriptRoot
 $intakePath = Resolve-ProjectPath -RootDir $rootDir -ProjectPath $IntakeFile -Label "project intake file"
 $envManifestPath = Resolve-ProjectPath -RootDir $rootDir -ProjectPath "docs/env_manifest.md" -Label "env manifest"
 $envExamplePath = Resolve-ProjectPath -RootDir $rootDir -ProjectPath ".env.example" -Label "env example"
 $sensitiveReportPath = Resolve-HarnessEnginePath -RootDir $rootDir -ProjectPath "harness/reports/sensitive_followups.md" -Label "sensitive followups"
-
-function Get-IntakeSectionText {
-    param(
-        [Parameter(Mandatory = $true)]
-        [AllowEmptyCollection()]
-        [AllowEmptyString()]
-        [string[]]$Lines,
-        [Parameter(Mandatory = $true)]
-        [string]$SectionName,
-        [int]$Level = 2
-    )
-
-    $header = ("#" * $Level) + " " + $SectionName
-    $startIndex = -1
-    for ($i = 0; $i -lt $Lines.Count; $i++) {
-        if ($Lines[$i].Trim() -eq $header) {
-            $startIndex = $i + 1
-            break
-        }
-    }
-
-    if ($startIndex -lt 0 -or $startIndex -ge $Lines.Count) {
-        return ""
-    }
-
-    $endIndex = $Lines.Count
-    for ($i = $startIndex; $i -lt $Lines.Count; $i++) {
-        $trimmed = $Lines[$i].Trim()
-        if ($trimmed -match "^#{1,$Level} ") {
-            $endIndex = $i
-            break
-        }
-    }
-
-    if ($endIndex -le $startIndex) {
-        return ""
-    }
-
-    return (@($Lines[$startIndex..($endIndex - 1)]) -join [Environment]::NewLine).Trim()
-}
 
 function Test-SectionEmpty {
     param([string]$Value)
@@ -103,7 +63,11 @@ if ($envNames.Count -eq 0) {
     $envRows.Add("| none | not specified | no | none |") | Out-Null
 } else {
     foreach ($name in $envNames) {
-        $requiredLater = if ($name -match "(SECRET|TOKEN|KEY|PASSWORD|CLIENT_SECRET)") { "yes" } else { "project-dependent" }
+        $requiredLater = if ($name -match "(SECRET|TOKEN|KEY|PASSWORD|CLIENT_SECRET)") {
+            "yes"
+        } else {
+            "project-dependent"
+        }
         $envRows.Add("| $name | fill later through local environment; do not commit a real value | $requiredLater | leave empty in .env.example |") | Out-Null
     }
 }

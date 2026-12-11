@@ -101,7 +101,11 @@ if ($candidateFiles.Count -eq 0 -and -not $hasHead) {
     throw "no bootstrap candidate files were found after excluding generated artifacts"
 }
 
-$candidateLines = if ($candidateFiles.Count -eq 0) { "- none" } else { ($candidateFiles | ForEach-Object { "- $_" }) -join [Environment]::NewLine }
+$candidateLines = if ($candidateFiles.Count -eq 0) {
+    "- none"
+} else {
+    ($candidateFiles | ForEach-Object { "- $_" }) -join [Environment]::NewLine
+}
 $plan = @"
 # Bootstrap Initial Commit Plan
 

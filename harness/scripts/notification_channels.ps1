@@ -1,8 +1,8 @@
 ﻿# Run-stop notifications to Telegram and a Discord webhook. Settings that a GUI may
 # edit live in local state; secrets stay in environment variables and are never
 # written to settings, logs or output.
-$script:HarnessNotificationEvents = @('stop','budget','completion')
-$script:HarnessNotificationChannels = @('telegram','discord')
+$script:HarnessNotificationEvents = @('stop', 'budget', 'completion')
+$script:HarnessNotificationChannels = @('telegram', 'discord')
 
 function Get-HarnessNotificationSettingsPath([string]$RootDir) {
     return Resolve-HarnessEnginePath $RootDir 'harness/state/notifications/settings.json' 'notification settings'
@@ -22,11 +22,19 @@ function New-HarnessDefaultNotificationSettings {
 
 function Assert-HarnessNotificationSettings($Settings) {
     if ($null -eq $Settings -or $Settings.version -ne 1) { throw 'notification settings must have version 1' }
-    foreach ($field in $Settings.PSObject.Properties.Name) { if ($field -cnotin @('version','channels','events','quiet_hours','reminder')) { throw "unknown notification setting: $field" } }
-    foreach ($name in $script:HarnessNotificationChannels) { if ($Settings.channels.$name -isnot [bool]) { throw "channels.$name must be true or false" } }
-    foreach ($name in $script:HarnessNotificationEvents) { if ($Settings.events.$name -isnot [bool]) { throw "events.$name must be true or false" } }
+    foreach ($field in $Settings.PSObject.Properties.Name) {
+        if ($field -cnotin @('version', 'channels', 'events', 'quiet_hours', 'reminder')) { throw "unknown notification setting: $field" }
+    }
+    foreach ($name in $script:HarnessNotificationChannels) {
+        if ($Settings.channels.$name -isnot [bool]) { throw "channels.$name must be true or false" }
+    }
+    foreach ($name in $script:HarnessNotificationEvents) {
+        if ($Settings.events.$name -isnot [bool]) { throw "events.$name must be true or false" }
+    }
     if ($Settings.quiet_hours.enabled -isnot [bool]) { throw 'quiet_hours.enabled must be true or false' }
-    foreach ($name in @('start','end')) { if ([string]$Settings.quiet_hours.$name -cnotmatch '^(?:[01]\d|2[0-3]):[0-5]\d$') { throw "quiet_hours.$name must be HH:mm" } }
+    foreach ($name in @('start', 'end')) {
+        if ([string]$Settings.quiet_hours.$name -cnotmatch '^(?:[01]\d|2[0-3]):[0-5]\d$') { throw "quiet_hours.$name must be HH:mm" }
+    }
     $limits = @{ interval_minutes = @(10, 1440); max_count = @(0, 50); wait_limit_hours = @(1, 72) }
     foreach ($name in $limits.Keys) {
         $value = $Settings.reminder.$name
@@ -37,7 +45,11 @@ function Assert-HarnessNotificationSettings($Settings) {
 function Get-HarnessNotificationSettings([string]$RootDir) {
     $path = Get-HarnessNotificationSettingsPath $RootDir
     if (-not (Test-Path -LiteralPath $path)) { return New-HarnessDefaultNotificationSettings }
-    try { $settings = [IO.File]::ReadAllText($path) | ConvertFrom-Json } catch { throw 'invalid notification settings JSON' }
+    try {
+        $settings = [IO.File]::ReadAllText($path) | ConvertFrom-Json
+    } catch {
+        throw 'invalid notification settings JSON'
+    }
     Assert-HarnessNotificationSettings $settings
     return $settings
 }
@@ -78,7 +90,11 @@ function Send-HarnessNotificationToChannel([string]$Channel, [string]$Text, [boo
     $capture = $env:HARNESS_NOTIFY_CAPTURE_FILE
     if (-not [string]::IsNullOrWhiteSpace($capture)) {
         # Test transport: record the payload instead of sending it.
-        Append-Utf8File $capture ((@{ channel = $Channel; silent = $Silent; text = $Text } | ConvertTo-Json -Compress) + "`n")
+        Append-Utf8File $capture ((@{
+            channel = $Channel
+            silent = $Silent
+            text = $Text
+        } | ConvertTo-Json -Compress) + "`n")
         return
     }
     if ($Channel -eq 'telegram') {
@@ -133,7 +149,11 @@ function Get-HarnessNotificationFailureHint([string]$Channel, $StatusCode, [stri
 
 function Get-HarnessNotificationFailureDetail([string]$Channel, $ErrorRecord) {
     $statusCode = $null
-    try { if ($null -ne $ErrorRecord.Exception.Response) { $statusCode = $ErrorRecord.Exception.Response.StatusCode } } catch { $statusCode = $null }
+    try {
+        if ($null -ne $ErrorRecord.Exception.Response) { $statusCode = $ErrorRecord.Exception.Response.StatusCode }
+    } catch {
+        $statusCode = $null
+    }
     $body = ''
     if ($null -ne $ErrorRecord.ErrorDetails -and $ErrorRecord.ErrorDetails.Message) { $body = [string]$ErrorRecord.ErrorDetails.Message }
     $raw = if ($body) { $body } else { [string]$ErrorRecord.Exception.Message }
@@ -150,10 +170,15 @@ function Send-HarnessNotification([string]$RootDir, [string]$EventName, [string]
     $results = New-Object 'System.Collections.Generic.List[object]'
     $skip = {
         param([string]$Channel, [string]$Reason)
-        $results.Add([pscustomobject]@{ channel = $Channel; status = 'skipped'; silent = $false; detail = $Reason }) | Out-Null
+        $results.Add([pscustomobject]@{
+            channel = $Channel
+            status = 'skipped'
+            silent = $false
+            detail = $Reason
+        }) | Out-Null
         Write-HarnessNotificationLog $RootDir $Channel $EventName 'skipped' $false $Reason
     }
-    if (@('1','true','yes','on') -contains ([string]$env:HARNESS_NOTIFY_DISABLED).Trim().ToLowerInvariant()) {
+    if (@('1', 'true', 'yes', 'on') -contains ([string]$env:HARNESS_NOTIFY_DISABLED).Trim().ToLowerInvariant()) {
         & $skip 'all' 'HARNESS_NOTIFY_DISABLED is set; unset it to send notifications'
         return $results.ToArray()
     }
@@ -178,7 +203,12 @@ function Send-HarnessNotification([string]$RootDir, [string]$EventName, [string]
         $status = 'sent'; $detail = ''
         try { Send-HarnessNotificationToChannel $channel $message $silent }
         catch { $status = 'failed'; $detail = Get-HarnessNotificationFailureDetail $channel $_ }
-        $results.Add([pscustomobject]@{ channel = $channel; status = $status; silent = $silent; detail = $detail }) | Out-Null
+        $results.Add([pscustomobject]@{
+            channel = $channel
+            status = $status
+            silent = $silent
+            detail = $detail
+        }) | Out-Null
         Write-HarnessNotificationLog $RootDir $channel $EventName $status $silent $detail
     }
     return $results.ToArray()

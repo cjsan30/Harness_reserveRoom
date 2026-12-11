@@ -46,12 +46,20 @@ if (Test-HarnessIsWindows) {
     $windowsPowerShell = Find-SelfGateExecutable -Name "powershell.exe" -Candidates @(
         (Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe")
     )
-    $runtimes.Add([pscustomobject]@{ Label = "Windows PowerShell 5.1"; Path = $windowsPowerShell; Arguments = @("-NoProfile", "-ExecutionPolicy", "Bypass") }) | Out-Null
+    $runtimes.Add([pscustomobject]@{
+        Label = "Windows PowerShell 5.1"
+        Path = $windowsPowerShell
+        Arguments = @("-NoProfile", "-ExecutionPolicy", "Bypass")
+    }) | Out-Null
     $pwsh = Find-SelfGateExecutable -Name "pwsh.exe" -Candidates @(
         (Join-Path $env:LOCALAPPDATA "Microsoft\WindowsApps\pwsh.exe"),
         (Join-Path $env:ProgramFiles "PowerShell\7\pwsh.exe")
     )
-    $runtimes.Add([pscustomobject]@{ Label = "PowerShell 7"; Path = $pwsh; Arguments = @("-NoProfile", "-ExecutionPolicy", "Bypass") }) | Out-Null
+    $runtimes.Add([pscustomobject]@{
+        Label = "PowerShell 7"
+        Path = $pwsh
+        Arguments = @("-NoProfile", "-ExecutionPolicy", "Bypass")
+    }) | Out-Null
 } else {
     $pwsh = Find-SelfGateExecutable -Name "pwsh"
     $runtimes.Add([pscustomobject]@{ Label = "PowerShell 7"; Path = $pwsh; Arguments = @("-NoProfile") }) | Out-Null

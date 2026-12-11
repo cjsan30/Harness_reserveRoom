@@ -32,7 +32,9 @@ function Test-HarnessRedactableValue([string]$Value) {
 function ConvertTo-HarnessMaskedJsonValue($Value) {
     if ($Value -is [string]) { return (Protect-HarnessSecretText $Value) }
     if ($Value -is [System.Management.Automation.PSCustomObject]) {
-        foreach ($property in @($Value.PSObject.Properties)) { $property.Value = ConvertTo-HarnessMaskedJsonValue $property.Value }
+        foreach ($property in @($Value.PSObject.Properties)) {
+            $property.Value = ConvertTo-HarnessMaskedJsonValue $property.Value
+        }
         return $Value
     }
     if ($Value -is [System.Collections.IList]) {

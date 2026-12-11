@@ -10,7 +10,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "harness_common.ps1")
-if($Revalidate -and $Result -ne 'pass'){throw '-Revalidate requires -Result pass'}
+if ($Revalidate -and $Result -ne 'pass') { throw '-Revalidate requires -Result pass' }
 
 $rootDir = Get-HarnessRoot -ScriptDirectory $PSScriptRoot
 $assignmentLog = Get-HarnessConfiguredPath -RootDir $rootDir -Name "assignment_log" -FallbackRelativePath "harness/reports/assignment_log.md"
@@ -42,18 +42,18 @@ try {
         if (-not [string]::IsNullOrWhiteSpace($AssignmentId)) {
             $existing = @(Get-ChildItem -LiteralPath $ownerDirs.Done -File | Where-Object { $_.BaseName -ceq ($AssignmentId + '__' + $Result) })
             if ($existing.Count -eq 1) {
-                if($Result -eq 'pass'){
-                    if($Revalidate){
-                        $worker=Get-AssignmentWorkerRecord $rootDir $AssignmentId
-                        if($null -ne $worker -and ($worker.status -cnotin @('exited','settled') -or $null -eq $worker.exit_code -or $worker.exit_code -ne 0)) {throw 'revalidation requires a confirmed successful worker exit or a manual assignment'}
-                        if($null -ne $worker){Assert-HarnessWorkerProviderSuccess $worker}
-                        $original=[IO.File]::ReadAllText($existing[0].FullName)
-                        $updated=($original -split '\r?\n' | Where-Object {$_ -notmatch '^\s*- validation_evidence:'}) -join "`n"
-                        $evidence=New-AssignmentValidationEvidence $rootDir $Agent $AssignmentId $updated
-                        if([IO.File]::ReadAllText($existing[0].FullName) -cne $original){throw 'completed assignment changed during revalidation'}
+                if ($Result -eq 'pass') {
+                    if ($Revalidate) {
+                        $worker = Get-AssignmentWorkerRecord $rootDir $AssignmentId
+                        if ($null -ne $worker -and ($worker.status -cnotin @('exited', 'settled') -or $null -eq $worker.exit_code -or $worker.exit_code -ne 0)) { throw 'revalidation requires a confirmed successful worker exit or a manual assignment' }
+                        if ($null -ne $worker) { Assert-HarnessWorkerProviderSuccess $worker }
+                        $original = [IO.File]::ReadAllText($existing[0].FullName)
+                        $updated = ($original -split '\r?\n' | Where-Object { $_ -notmatch '^\s*- validation_evidence:' }) -join "`n"
+                        $evidence = New-AssignmentValidationEvidence $rootDir $Agent $AssignmentId $updated
+                        if ([IO.File]::ReadAllText($existing[0].FullName) -cne $original) { throw 'completed assignment changed during revalidation' }
                         $updated += "`n- validation_evidence: $($evidence.id)`n"
-                        $evidence.completed_assignment_hash=Get-HarnessTextHash $updated
-                        Write-Utf8File (Join-Path (Get-AssignmentEvidenceDirectory $rootDir) ($evidence.id+'.json')) ($evidence|ConvertTo-Json -Depth 10)
+                        $evidence.completed_assignment_hash = Get-HarnessTextHash $updated
+                        Write-Utf8File (Join-Path (Get-AssignmentEvidenceDirectory $rootDir) ($evidence.id + '.json')) ($evidence | ConvertTo-Json -Depth 10)
                         Write-Utf8File $existing[0].FullName $updated
                     }
                     Assert-AssignmentCompletionEvidence $rootDir $Agent $AssignmentId ([IO.File]::ReadAllText($existing[0].FullName)) -AllowActiveWorker | Out-Null
@@ -81,13 +81,13 @@ try {
             throw 'only the current worker may complete an active invocation'
         }
     }
-    if($Result -eq 'pass') {
-        if($null -ne $workerRecord -and $workerRecord.status -cin @('exited','settled') -and ($null -eq $workerRecord.exit_code -or $workerRecord.exit_code -ne 0)){throw 'worker did not exit successfully; pass refused'}
-        $evidence=New-AssignmentValidationEvidence $rootDir $Agent $baseName $originalContent
-        if([IO.File]::ReadAllText($currentItem.FullName) -cne $originalContent){throw 'assignment changed during validation; completion refused'}
+    if ($Result -eq 'pass') {
+        if ($null -ne $workerRecord -and $workerRecord.status -cin @('exited', 'settled') -and ($null -eq $workerRecord.exit_code -or $workerRecord.exit_code -ne 0)) { throw 'worker did not exit successfully; pass refused' }
+        $evidence = New-AssignmentValidationEvidence $rootDir $Agent $baseName $originalContent
+        if ([IO.File]::ReadAllText($currentItem.FullName) -cne $originalContent) { throw 'assignment changed during validation; completion refused' }
         $doneContent += "`n- validation_evidence: $($evidence.id)`n"
-        $evidence.completed_assignment_hash=Get-HarnessTextHash $doneContent
-        Write-Utf8File (Join-Path (Get-AssignmentEvidenceDirectory $rootDir) ($evidence.id+'.json')) ($evidence|ConvertTo-Json -Depth 10)
+        $evidence.completed_assignment_hash = Get-HarnessTextHash $doneContent
+        Write-Utf8File (Join-Path (Get-AssignmentEvidenceDirectory $rootDir) ($evidence.id + '.json')) ($evidence | ConvertTo-Json -Depth 10)
         Assert-AssignmentCompletionEvidence $rootDir $Agent $baseName $doneContent -AllowActiveWorker | Out-Null
     }
     Move-FileWithUpdatedContent -SourcePath $currentItem.FullName -TargetPath $targetPath -UpdatedContent $doneContent -QueueLease $completeLock

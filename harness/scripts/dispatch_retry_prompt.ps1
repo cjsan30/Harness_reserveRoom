@@ -10,6 +10,9 @@ param(
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "harness_common.ps1")
 . (Join-Path $PSScriptRoot "git_workflow_common.ps1")
+# Shared with seed dispatch: packet handoff sections and the worker launch.
+. (Join-Path $PSScriptRoot 'seed_assignment.ps1')
+. (Join-Path $PSScriptRoot 'seed_retry.ps1')
 
 $rootDir = Get-HarnessRoot -ScriptDirectory $PSScriptRoot
 $retryDir = Get-HarnessConfiguredPath -RootDir $rootDir -Name "retry_prompts" -FallbackRelativePath "harness/reports/retry_prompts"
@@ -29,7 +32,16 @@ if (-not (Test-Path -LiteralPath $dispatchLog)) {
 
 Ensure-HarnessDirectory -Path $dispatchPackets
 
-function Invoke-AssignmentWorker {
+# Worker launch is shared with seed dispatch (seed_retry.ps1); this path prints the worker
+# output and exits with the worker's code on failure.
+$workerRun = [pscustomobject]@{
+    RootDir = $rootDir
+    Ephemeral = [bool]$Ephemeral
+    Model = $Model
+    DryRun = [bool]$DryRun
+    PreflightOnly = [bool]$PreflightOnly
+}
+function Invoke-RetryAssignmentWorker {
     param(
         [Parameter(Mandatory = $true)]
         [string]$Owner,
@@ -37,25 +49,7 @@ function Invoke-AssignmentWorker {
         [string]$CurrentAssignmentId
     )
 
-    $invokeScript = Join-Path $PSScriptRoot "invoke_assignment_codex.ps1"
-    $invokeArgs = @(
-        "-Agent", $Owner,
-        "-AssignmentId", $CurrentAssignmentId
-    )
-    if ($Ephemeral) {
-        $invokeArgs += "-Ephemeral"
-    }
-    if (-not [string]::IsNullOrWhiteSpace($Model)) {
-        $invokeArgs += @("-Model", $Model)
-    }
-    if ($DryRun) {
-        $invokeArgs += "-DryRun"
-    }
-    if ($PreflightOnly) {
-        $invokeArgs += "-PreflightOnly"
-    }
-
-    $invokeResult = Invoke-HarnessPowerShellFile -FilePath $invokeScript -Arguments $invokeArgs -AllowFailure
+    $invokeResult = Invoke-AssignmentWorker -Run $workerRun -Owner $Owner -CurrentAssignmentId $CurrentAssignmentId
     if (-not [string]::IsNullOrWhiteSpace($invokeResult.Output)) {
         Write-Output $invokeResult.Output
     }
@@ -181,7 +175,7 @@ try {
             if ([string]::IsNullOrWhiteSpace($existingId)) {
                 $existingId = $existingAssignment.BaseName
             }
-            Invoke-AssignmentWorker -Owner $existingOwner -CurrentAssignmentId $existingId
+            Invoke-RetryAssignmentWorker -Owner $existingOwner -CurrentAssignmentId $existingId
         }
         exit 0
     }
@@ -194,7 +188,6 @@ try {
     $workArea = $handoffContext.WorkArea
     $readFirstList = (($handoffContext.Read | ForEach-Object { "- $_" }) -join [Environment]::NewLine)
     $featureBranch = Get-GitExpectedAssignmentBranch -RootDir $rootDir -Owner $owner -AssignmentId $assignmentId
-    $invokeCommand = (Convert-HarnessLayoutText $rootDir "pwsh -NoProfile -File harness/scripts/invoke_assignment_codex.ps1 -Agent $owner -AssignmentId $assignmentId")
 
     $assignmentBody = @"
 # Assignment
@@ -252,20 +245,7 @@ $readFirstList
 - task: $task
 - validation: $validation
 
-## Git Context
-
-- feature_branch: $featureBranch
-- rule: live execution must happen on the assignment feature branch, not on main, dev, or test branches
-- worktree_mode: each live assignment runs in its own isolated git worktree under harness/state/worktrees
-
-## Send This To The Subagent
-
-Read the listed docs first. Then claim assignment $assignmentId, work only in $workArea unless interface updates are required, validate with $validation, and complete assignment $assignmentId with the correct result.
-
-## Live Codex Invocation
-
-- command: $invokeCommand
-- note: run this from the repository root to hand the assignment to a live Codex worker; the runner will create or reuse an isolated worktree for $featureBranch
+$(Format-AssignmentPacketHandoff -RootDir $rootDir -Owner $owner -AssignmentId $assignmentId -WorkArea $workArea -Validation $validation -FeatureBranch $featureBranch)
 "@
     Write-Utf8File -Path $packetFile -Content $packetBody
 
@@ -296,7 +276,7 @@ Read the listed docs first. Then claim assignment $assignmentId, work only in $w
     Write-Output "packet: $packetFile"
 
     if ($InvokeCodex) {
-        Invoke-AssignmentWorker -Owner $owner -CurrentAssignmentId $assignmentId
+        Invoke-RetryAssignmentWorker -Owner $owner -CurrentAssignmentId $assignmentId
     }
 } finally {
     Release-HarnessLock -LockPath $dispatchLock

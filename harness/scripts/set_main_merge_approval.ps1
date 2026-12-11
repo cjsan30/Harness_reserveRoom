@@ -31,7 +31,13 @@ if ($Status -eq 'approved') {
     $head = Get-GitBranchCommit -RootDir $rootDir -BranchName $approvalRecord.source_branch
     $tree = Get-GitBranchTree -RootDir $rootDir -BranchName $approvalRecord.source_branch
     $branch = Get-GitBranchDescriptor -RootDir $rootDir -BranchName $approvalRecord.source_branch
-    $expectedStage = if ($approvalRecord.stage -eq 'bootstrap' -and $branch.SupportsBootstrap) { 'bootstrap' } elseif ($branch.Kind -eq 'test') { 'final' } else { throw 'approval source is not a permitted branch' }
+    $expectedStage = if ($approvalRecord.stage -eq 'bootstrap' -and $branch.SupportsBootstrap) {
+        'bootstrap'
+    } elseif ($branch.Kind -eq 'test') {
+        'final'
+    } else {
+        throw 'approval source is not a permitted branch'
+    }
     $bound = Get-BoundGitApproval -State $state -RootDir $rootDir -ApprovalId $ApprovalId -SourceBranch $approvalRecord.source_branch -SourceHead $head -TargetBranch $config.MainBranch -Stage $expectedStage -Status ''
     $validation = Get-LatestGitValidation -State $state -Branch $approvalRecord.source_branch -Stage $expectedStage -Status 'pass' -TreeHash $tree
     if ($null -eq $bound -or $null -eq $validation -or $approvalRecord.source_tree -cne $tree) {

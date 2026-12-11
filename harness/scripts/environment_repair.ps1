@@ -16,10 +16,15 @@ function Assert-HarnessCommandArray($Value, [string]$Label) {
 
 function ConvertTo-HarnessInstallHint($Value, [string]$Label) {
     if ($null -eq $Value) { return $null }
-    foreach ($field in $Value.PSObject.Properties.Name) { if ($field -cnotin @('text','url')) { throw "unknown field '$field' in $Label install_hint" } }
+    foreach ($field in $Value.PSObject.Properties.Name) {
+        if ($field -cnotin @('text', 'url')) { throw "unknown field '$field' in $Label install_hint" }
+    }
     if ($Value.text -isnot [string] -or [string]::IsNullOrWhiteSpace($Value.text) -or $Value.text.Length -gt 300) { throw "$Label install_hint needs text of 1..300 characters" }
     if ($null -ne $Value.url -and ($Value.url -isnot [string] -or $Value.url -cnotmatch '^https://[^\s]+$' -or $Value.url.Length -gt 300)) { throw "$Label install_hint url must be an https URL" }
-    return [pscustomobject]@{ text = $Value.text.Trim(); url = $(if ($null -ne $Value.url) { [string]$Value.url } else { $null }) }
+    return [pscustomobject]@{
+        text = $Value.text.Trim()
+        url = $(if ($null -ne $Value.url) { [string]$Value.url } else { $null })
+    }
 }
 
 function Format-HarnessInstallHint($Hint) {
@@ -34,13 +39,17 @@ function Get-HarnessEnvironmentConfig([string]$RootDir) {
     $config = [pscustomobject]@{ declared = ($null -ne $section); requirements = @(); repairs = @{} }
     if ($null -eq $section) { return $config }
     if ($section.version -ne 1) { throw 'environment section must have version 1' }
-    foreach ($field in $section.PSObject.Properties.Name) { if ($field -cnotin @('version','requirements','repairs')) { throw "unknown environment field: $field" } }
+    foreach ($field in $section.PSObject.Properties.Name) {
+        if ($field -cnotin @('version', 'requirements', 'repairs')) { throw "unknown environment field: $field" }
+    }
     $repairs = @{}
     if ($null -ne $section.repairs) {
         foreach ($property in $section.repairs.PSObject.Properties) {
             $id = $property.Name; $repair = $property.Value
             if ($id -cnotmatch '^[a-z0-9][a-z0-9-]{1,63}$') { throw "invalid repair id: $id" }
-            foreach ($field in $repair.PSObject.Properties.Name) { if ($field -cnotin @('description','start','run','check','wait_seconds')) { throw "unknown field '$field' in repair $id" } }
+            foreach ($field in $repair.PSObject.Properties.Name) {
+                if ($field -cnotin @('description', 'start', 'run', 'check', 'wait_seconds')) { throw "unknown field '$field' in repair $id" }
+            }
             if ([string]::IsNullOrWhiteSpace($repair.description)) { throw "repair $id needs a description" }
             if ($null -eq $repair.start -and $null -eq $repair.run) { throw "repair $id needs start or run" }
             $wait = $repair.wait_seconds
@@ -56,7 +65,9 @@ function Get-HarnessEnvironmentConfig([string]$RootDir) {
     $requirements = New-Object 'System.Collections.Generic.List[object]'
     foreach ($requirement in @($section.requirements)) {
         if ($null -eq $requirement) { continue }
-        foreach ($field in $requirement.PSObject.Properties.Name) { if ($field -cnotin @('id','description','installed','check','repair','install_hint')) { throw "unknown field '$field' in environment requirement" } }
+        foreach ($field in $requirement.PSObject.Properties.Name) {
+            if ($field -cnotin @('id', 'description', 'installed', 'check', 'repair', 'install_hint')) { throw "unknown field '$field' in environment requirement" }
+        }
         if ($requirement.id -isnot [string] -or $requirement.id -cnotmatch '^[a-z0-9][a-z0-9-]{1,63}$') { throw 'invalid environment requirement id' }
         if ($null -ne $requirement.repair -and -not $repairs.ContainsKey([string]$requirement.repair)) { throw "requirement $($requirement.id) refers to an undeclared repair: $($requirement.repair)" }
         $requirements.Add([pscustomobject]@{
@@ -74,7 +85,7 @@ function Get-HarnessEnvironmentConfig([string]$RootDir) {
 function Start-HarnessArgvProcess([string[]]$Command, [string]$WorkingDirectory, [switch]$Detached) {
     $resolved = Get-Command $Command[0] -ErrorAction SilentlyContinue
     if ($null -eq $resolved) { return $null }
-    $path = if ($resolved.CommandType -in @('Application','ExternalScript')) { $resolved.Source } else { $Command[0] }
+    $path = if ($resolved.CommandType -in @('Application', 'ExternalScript')) { $resolved.Source } else { $Command[0] }
     $startInfo = New-Object Diagnostics.ProcessStartInfo
     $arguments = @($Command | Select-Object -Skip 1)
     if ($path -like '*.ps1') {
@@ -111,11 +122,17 @@ function Start-HarnessArgvProcess([string[]]$Command, [string]$WorkingDirectory,
 
 function Invoke-HarnessArgvCommand([string[]]$Command, [string]$WorkingDirectory, [int]$TimeoutSeconds) {
     $process = Start-HarnessArgvProcess $Command $WorkingDirectory
-    if ($null -eq $process) { return [pscustomobject]@{ Success = $false; Output = "command not found: $($Command[0])"; TimedOut = $false } }
+    if ($null -eq $process) {
+        return [pscustomobject]@{ Success = $false; Output = "command not found: $($Command[0])"; TimedOut = $false }
+    }
     $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
     if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
         try { $process.Kill() } catch {}
-        return [pscustomobject]@{ Success = $false; Output = "timed out after $TimeoutSeconds seconds"; TimedOut = $true }
+        return [pscustomobject]@{
+            Success = $false
+            Output = "timed out after $TimeoutSeconds seconds"
+            TimedOut = $true
+        }
     }
     $process.WaitForExit()
     $output = Protect-HarnessSecretText (($stdout.Result + $stderr.Result).Trim())
@@ -130,7 +147,11 @@ function Test-HarnessEnvironmentCheck([string]$RootDir, [string[]]$Check) {
 function Invoke-HarnessEnvironmentRepair([string]$RootDir, [string]$RepairId) {
     $config = Get-HarnessEnvironmentConfig $RootDir
     if (-not $config.repairs.ContainsKey($RepairId)) {
-        return [pscustomobject]@{ Success = $false; RepairId = $RepairId; Message = "repair '$RepairId' is not declared in the profile environment section" }
+        return [pscustomobject]@{
+            Success = $false
+            RepairId = $RepairId
+            Message = "repair '$RepairId' is not declared in the profile environment section"
+        }
     }
     $repair = $config.repairs[$RepairId]
     $root = [IO.Path]::GetFullPath($RootDir)
@@ -140,20 +161,42 @@ function Invoke-HarnessEnvironmentRepair([string]$RootDir, [string]$RepairId) {
     $deadline = [DateTime]::UtcNow.AddSeconds($repair.wait_seconds)
     if ($null -ne $repair.run) {
         $result = Invoke-HarnessArgvCommand $repair.run $root $repair.wait_seconds
-        if (-not $result.Success) { return [pscustomobject]@{ Success = $false; RepairId = $RepairId; Message = "repair $RepairId command failed: $($result.Output)" } }
+        if (-not $result.Success) {
+            return [pscustomobject]@{
+                Success = $false
+                RepairId = $RepairId
+                Message = "repair $RepairId command failed: $($result.Output)"
+            }
+        }
     }
     if ($null -ne $repair.start) {
         $started = Start-HarnessArgvProcess $repair.start $root -Detached
-        if ($null -eq $started) { return [pscustomobject]@{ Success = $false; RepairId = $RepairId; Message = "repair $RepairId start command not found: $($repair.start[0])" } }
+        if ($null -eq $started) {
+            return [pscustomobject]@{
+                Success = $false
+                RepairId = $RepairId
+                Message = "repair $RepairId start command not found: $($repair.start[0])"
+            }
+        }
     }
     $last = $null
     while ($true) {
         $last = Test-HarnessEnvironmentCheck $root $repair.check
-        if ($last.Success) { return [pscustomobject]@{ Success = $true; RepairId = $RepairId; Message = "$RepairId repaired: $($repair.description)" } }
+        if ($last.Success) {
+            return [pscustomobject]@{
+                Success = $true
+                RepairId = $RepairId
+                Message = "$RepairId repaired: $($repair.description)"
+            }
+        }
         if ([DateTime]::UtcNow -ge $deadline) { break }
         Start-Sleep -Seconds 2
     }
-    return [pscustomobject]@{ Success = $false; RepairId = $RepairId; Message = "repair $RepairId did not make its check pass within $($repair.wait_seconds) seconds: $($last.Output)" }
+    return [pscustomobject]@{
+        Success = $false
+        RepairId = $RepairId
+        Message = "repair $RepairId did not make its check pass within $($repair.wait_seconds) seconds: $($last.Output)"
+    }
 }
 
 function Get-HarnessBuiltInRequirements([string]$RootDir) {
@@ -162,13 +205,29 @@ function Get-HarnessBuiltInRequirements([string]$RootDir) {
     $providerCommand = if ($provider -eq 'claude') { $env:HARNESS_CLAUDE_PATH } else { $env:HARNESS_CODEX_PATH }
     if ([string]::IsNullOrWhiteSpace($providerCommand)) { $providerCommand = $provider }
     $providerHint = if ($provider -eq 'claude') {
-        [pscustomobject]@{ text = 'Install Claude Code and sign in, or set HARNESS_CLAUDE_PATH:'; url = 'https://docs.anthropic.com/en/docs/claude-code/setup' }
+        [pscustomobject]@{
+            text = 'Install Claude Code and sign in, or set HARNESS_CLAUDE_PATH:'
+            url = 'https://docs.anthropic.com/en/docs/claude-code/setup'
+        }
     } else {
-        [pscustomobject]@{ text = 'Install the Codex CLI and sign in, or set HARNESS_CODEX_PATH:'; url = 'https://github.com/openai/codex' }
+        [pscustomobject]@{
+            text = 'Install the Codex CLI and sign in, or set HARNESS_CODEX_PATH:'
+            url = 'https://github.com/openai/codex'
+        }
     }
     return @(
-        [pscustomobject]@{ id = 'harness-git'; description = 'Git for branches, worktrees and gates'; command = 'git'; install_hint = [pscustomobject]@{ text = 'Install Git:'; url = 'https://git-scm.com/downloads' } },
-        [pscustomobject]@{ id = 'harness-provider'; description = "$provider CLI for workers"; command = $providerCommand; install_hint = $providerHint }
+        [pscustomobject]@{
+            id = 'harness-git'
+            description = 'Git for branches, worktrees and gates'
+            command = 'git'
+            install_hint = [pscustomobject]@{ text = 'Install Git:'; url = 'https://git-scm.com/downloads' }
+        },
+        [pscustomobject]@{
+            id = 'harness-provider'
+            description = "$provider CLI for workers"
+            command = $providerCommand
+            install_hint = $providerHint
+        }
     )
 }
 
@@ -181,19 +240,25 @@ function Get-HarnessCheckSummary([string]$Output) {
 
 function Test-HarnessCommandInstalled([string]$Command) {
     $resolved = Get-Command $Command -ErrorAction SilentlyContinue | Select-Object -First 1
-    return ($null -ne $resolved -and $resolved.CommandType -in @('Application','ExternalScript'))
+    return ($null -ne $resolved -and $resolved.CommandType -in @('Application', 'ExternalScript'))
 }
 
 function Test-HarnessRequirementInstalled([string]$RootDir, $Requirement) {
     if ($null -ne $Requirement.installed) { return (Test-HarnessEnvironmentCheck $RootDir $Requirement.installed) }
     $command = @($Requirement.check)[0]
-    if (Test-HarnessCommandInstalled $command) { return [pscustomobject]@{ Success = $true; Output = "found: $command"; TimedOut = $false } }
+    if (Test-HarnessCommandInstalled $command) {
+        return [pscustomobject]@{ Success = $true; Output = "found: $command"; TimedOut = $false }
+    }
     return [pscustomobject]@{ Success = $false; Output = "command not found: $command"; TimedOut = $false }
 }
 
 function New-HarnessMissingRequirement($Requirement, [string]$Source, [string]$Detail) {
     return [pscustomobject]@{
-        id = $Requirement.id; source = $Source; description = $Requirement.description; state = 'missing'; repair = $null
+        id = $Requirement.id
+        source = $Source
+        description = $Requirement.description
+        state = 'missing'
+        repair = $null
         install_hint = $Requirement.install_hint
         message = "not installed ($Detail). $(Format-HarnessInstallHint $Requirement.install_hint) Then run: harness.ps1 env"
     }
@@ -204,7 +269,15 @@ function Get-HarnessEnvironmentReadiness([string]$RootDir, [switch]$Repair) {
     $items = New-Object 'System.Collections.Generic.List[object]'
     foreach ($builtIn in Get-HarnessBuiltInRequirements $RootDir) {
         if (Test-HarnessCommandInstalled $builtIn.command) {
-            $items.Add([pscustomobject]@{ id = $builtIn.id; source = 'harness'; description = $builtIn.description; state = 'ok'; repair = $null; install_hint = $builtIn.install_hint; message = 'installed' }) | Out-Null
+            $items.Add([pscustomobject]@{
+                id = $builtIn.id
+                source = 'harness'
+                description = $builtIn.description
+                state = 'ok'
+                repair = $null
+                install_hint = $builtIn.install_hint
+                message = 'installed'
+            }) | Out-Null
         } else {
             $items.Add((New-HarnessMissingRequirement $builtIn 'harness' "command not found: $($builtIn.command)")) | Out-Null
         }
@@ -217,19 +290,44 @@ function Get-HarnessEnvironmentReadiness([string]$RootDir, [switch]$Repair) {
             continue
         }
         $check = Test-HarnessEnvironmentCheck $RootDir $requirement.check
-        $state = if ($check.Success) { 'ok' } elseif ($null -ne $requirement.repair) { 'repairable' } else { 'needs_decision' }
+        $state = if ($check.Success) {
+            'ok'
+        } elseif ($null -ne $requirement.repair) {
+            'repairable'
+        } else {
+            'needs_decision'
+        }
         $message = if ($check.Success) { 'check passed' } else { Get-HarnessCheckSummary $check.Output }
         if ($state -eq 'repairable' -and $Repair) {
             $repaired = Invoke-HarnessEnvironmentRepair $RootDir $requirement.repair
             $state = if ($repaired.Success) { 'repaired' } else { 'repair_failed' }
             $message = $repaired.Message
         }
-        $items.Add([pscustomobject]@{ id = $requirement.id; source = 'profile'; description = $requirement.description; state = $state; repair = $requirement.repair; install_hint = $requirement.install_hint; message = $message }) | Out-Null
+        $items.Add([pscustomobject]@{
+            id = $requirement.id
+            source = 'profile'
+            description = $requirement.description
+            state = $state
+            repair = $requirement.repair
+            install_hint = $requirement.install_hint
+            message = $message
+        }) | Out-Null
     }
     # Known errors that name a repair the profile does not declare would stop a run
     # instead of repairing it; surface them at planning time.
     $undeclared = @(Get-HarnessKnownErrorCatalog $RootDir | Where-Object { $null -ne $_.repair -and -not $config.repairs.ContainsKey($_.repair) } | ForEach-Object { $_.repair } | Select-Object -Unique)
-    $blocking = @($items | Where-Object { $_.state -in @('missing','needs_decision','repair_failed','repairable') })
-    $status = if ($blocking.Count -gt 0) { 'blocked' } elseif (-not $config.declared -or @($config.requirements).Count -eq 0) { 'undeclared' } else { 'ready' }
-    return [pscustomobject]@{ status = $status; declared = $config.declared; requirements = $items.ToArray(); undeclared_repairs = $undeclared }
+    $blocking = @($items | Where-Object { $_.state -in @('missing', 'needs_decision', 'repair_failed', 'repairable') })
+    $status = if ($blocking.Count -gt 0) {
+        'blocked'
+    } elseif (-not $config.declared -or @($config.requirements).Count -eq 0) {
+        'undeclared'
+    } else {
+        'ready'
+    }
+    return [pscustomobject]@{
+        status = $status
+        declared = $config.declared
+        requirements = $items.ToArray()
+        undeclared_repairs = $undeclared
+    }
 }

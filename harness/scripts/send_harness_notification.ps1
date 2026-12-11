@@ -107,7 +107,10 @@ function Get-NotificationDecision {
             return [pscustomobject]@{ ShouldNotify = $isFailure; Reason = "failure" }
         }
         "action_required" {
-            return [pscustomobject]@{ ShouldNotify = ($statusUserAction -or $failureUserAction); Reason = "action_required" }
+            return [pscustomobject]@{
+                ShouldNotify = ($statusUserAction -or $failureUserAction)
+                Reason = "action_required"
+            }
         }
         default {
             return [pscustomobject]@{ ShouldNotify = $isAttention; Reason = "attention" }
@@ -189,7 +192,11 @@ function Save-StatusNotificationDecision {
     try {
         $decisionDir = Get-HarnessConfiguredPath -RootDir $rootDir -Name "notification_state" -FallbackRelativePath "harness/state/notifications"
         Ensure-HarnessDirectory -Path $decisionDir
-        $record = [pscustomobject]@{ decided_at = (Get-Date).ToString("o"); decision = $Decision; reason = (Protect-HarnessNotificationText $Reason) }
+        $record = [pscustomobject]@{
+            decided_at = (Get-Date).ToString("o")
+            decision = $Decision
+            reason = (Protect-HarnessNotificationText $Reason)
+        }
         Write-Utf8File -Path (Join-Path $decisionDir "last_status_decision.json") -Content ($record | ConvertTo-Json -Depth 3)
         if ($Log) { Append-NotificationLog -Status $Decision -Reason "status" -Signature "none" -Detail (Protect-HarnessNotificationText $Reason) }
     } catch {

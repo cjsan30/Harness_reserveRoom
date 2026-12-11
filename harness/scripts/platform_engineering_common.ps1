@@ -21,107 +21,69 @@ function Get-HarnessStackProfile {
     $languageKey = Get-HarnessPlatformKey -Value $language
     $frameworkKey = Get-HarnessPlatformKey -Value $framework
 
-    $features = [ordered]@{
-        "ghcr.io/devcontainers/features/common-utils:2" = @{}
-        "ghcr.io/devcontainers/features/powershell:1" = @{}
-        "ghcr.io/devcontainers/features/github-cli:1" = @{}
-    }
-    $extensions = New-Object System.Collections.Generic.List[string]
-    $tools = New-Object System.Collections.Generic.List[string]
     $cachePaths = New-Object System.Collections.Generic.List[string]
     $matrix = New-Object System.Collections.Generic.List[object]
 
-    $image = "mcr.microsoft.com/devcontainers/base:ubuntu-24.04"
     $runtime = "generic"
     $runtimeVersion = "default"
     $setupKind = "none"
-    $releaseArtifactPath = "harness/release-artifacts/*"
 
     switch -Regex ($languageKey) {
         "^(c|c11|cpp|c\+\+)$" {
             $runtime = "c-cpp"
             $setupKind = "system"
-            $features["ghcr.io/devcontainers/features/cmake:1"] = @{}
-            $tools.Add("build-essential") | Out-Null
-            $tools.Add("make") | Out-Null
-            $tools.Add("cmake") | Out-Null
             $cachePaths.Add("~/.cache/ccache") | Out-Null
             $cachePaths.Add("build") | Out-Null
-            $extensions.Add("ms-vscode.cpptools") | Out-Null
             break
         }
         "^(node|javascript|typescript|ts|js)$" {
             $runtime = "node"
             $runtimeVersion = "22"
             $setupKind = "node"
-            $features["ghcr.io/devcontainers/features/node:1"] = @{ version = $runtimeVersion }
-            $tools.Add("node") | Out-Null
-            $tools.Add("npm") | Out-Null
             $cachePaths.Add("~/.npm") | Out-Null
-            $extensions.Add("dbaeumer.vscode-eslint") | Out-Null
             break
         }
         "^python" {
             $runtime = "python"
             $runtimeVersion = "3.12"
             $setupKind = "python"
-            $features["ghcr.io/devcontainers/features/python:1"] = @{ version = $runtimeVersion }
-            $tools.Add("python") | Out-Null
-            $tools.Add("pip") | Out-Null
             $cachePaths.Add("~/.cache/pip") | Out-Null
-            $extensions.Add("ms-python.python") | Out-Null
             break
         }
         "^(java|kotlin)$" {
             $runtime = "java"
             $runtimeVersion = "21"
             $setupKind = $(if ($frameworkKey -eq "maven") { "java-maven" } else { "java-gradle" })
-            $features["ghcr.io/devcontainers/features/java:1"] = @{ version = $runtimeVersion; installMaven = "true"; installGradle = "true" }
-            $tools.Add("java") | Out-Null
-            $tools.Add("maven") | Out-Null
-            $tools.Add("gradle") | Out-Null
             $cachePaths.Add("~/.m2/repository") | Out-Null
             $cachePaths.Add("~/.gradle/caches") | Out-Null
             $cachePaths.Add("~/.gradle/wrapper") | Out-Null
-            $extensions.Add("vscjava.vscode-java-pack") | Out-Null
             break
         }
         "^(dotnet|c#|csharp)$" {
             $runtime = "dotnet"
             $runtimeVersion = "8.0.x"
             $setupKind = "dotnet"
-            $features["ghcr.io/devcontainers/features/dotnet:2"] = @{ version = "8.0" }
-            $tools.Add("dotnet") | Out-Null
             $cachePaths.Add("~/.nuget/packages") | Out-Null
-            $extensions.Add("ms-dotnettools.csharp") | Out-Null
             break
         }
         "^(go|golang)$" {
             $runtime = "go"
             $runtimeVersion = "stable"
             $setupKind = "go"
-            $features["ghcr.io/devcontainers/features/go:1"] = @{}
-            $tools.Add("go") | Out-Null
             $cachePaths.Add("~/go/pkg/mod") | Out-Null
             $cachePaths.Add("~/.cache/go-build") | Out-Null
-            $extensions.Add("golang.go") | Out-Null
             break
         }
         "^rust" {
             $runtime = "rust"
             $runtimeVersion = "stable"
             $setupKind = "rust"
-            $features["ghcr.io/devcontainers/features/rust:1"] = @{}
-            $tools.Add("rustc") | Out-Null
-            $tools.Add("cargo") | Out-Null
             $cachePaths.Add("~/.cargo/registry") | Out-Null
             $cachePaths.Add("~/.cargo/git") | Out-Null
             $cachePaths.Add("target") | Out-Null
-            $extensions.Add("rust-lang.rust-analyzer") | Out-Null
             break
         }
         default {
-            $tools.Add("git") | Out-Null
             $cachePaths.Add("~/.cache") | Out-Null
         }
     }
@@ -138,56 +100,11 @@ function Get-HarnessStackProfile {
         Framework = $framework
         LanguageKey = $languageKey
         FrameworkKey = $frameworkKey
-        Image = $image
         Runtime = $runtime
         RuntimeVersion = $runtimeVersion
         SetupKind = $setupKind
-        Features = $features
-        Extensions = $extensions.ToArray()
-        Tools = $tools.ToArray()
         CachePaths = $cachePaths.ToArray()
         Matrix = $matrix.ToArray()
-        ReleaseArtifactPath = $releaseArtifactPath
-    }
-}
-
-function New-HarnessToolchainManifest {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$RootDir
-    )
-
-    $stack = Get-HarnessStackProfile -RootDir $RootDir
-    return [ordered]@{
-        version = 1
-        generated_by = "harness"
-        dev_environment = [ordered]@{
-            devcontainer = ".devcontainer/devcontainer.json"
-            image = $stack.Image
-            features = @($stack.Features.Keys)
-            post_create_command = "sh harness/scripts/setup_portable_runtime.sh"
-        }
-        project = [ordered]@{
-            language = $stack.Language
-            framework = $stack.Framework
-            runtime = $stack.Runtime
-            runtime_version = $stack.RuntimeVersion
-        }
-        tools = @($stack.Tools)
-        ci = [ordered]@{
-            workflow = ".github/workflows/harness-ci.yml"
-            matrix = @($stack.Matrix)
-            cache_paths = @($stack.CachePaths)
-            required_check = "Harness CI"
-        }
-        services = [ordered]@{
-            contract = "harness/project/configs/service_contract.json"
-            compose = "docker-compose.harness.yml"
-        }
-        release = [ordered]@{
-            workflow = ".github/workflows/harness-release-provenance.yml"
-            artifact_path = $stack.ReleaseArtifactPath
-        }
     }
 }
 

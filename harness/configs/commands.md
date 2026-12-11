@@ -97,20 +97,16 @@ worker exit requirements and snapshot scope. In a standalone target omit `harnes
   - `sh harness/scripts/run_pr_control_smoke.sh`
 - portable GitHub policy smoke
   - `sh harness/scripts/run_github_policy_smoke.sh`
-- portable platform engineering smoke
-  - `sh harness/scripts/run_platform_engineering_smoke.sh`
-- portable security and quality smoke
-  - `sh harness/scripts/run_security_quality_smoke.sh`
 - create project intake template
-  - `pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -CreateTemplate`
+  - `pwsh -NoProfile -File harness/scripts/harness.ps1 init -CreateTemplate`
 - review project intake
-  - `pwsh -NoProfile -File harness/scripts/review_project_intake.ps1 -IntakeFile docs/project_intake.md -RequireSeedPlan`
+  - `pwsh -NoProfile -File harness/scripts/harness.ps1 init -IntakeFile docs/project_intake.md -ReviewOnly`
 - generate env manifest from intake
   - `pwsh -NoProfile -File harness/scripts/generate_env_manifest.ps1 -IntakeFile docs/project_intake.md`
 - start from filled project intake
-  - `pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun`
+  - `pwsh -NoProfile -File harness/scripts/harness.ps1 init -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun`
 - start while deferring clarification questions
-  - `pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun -AllowDeferredClarifications`
+  - `pwsh -NoProfile -File harness/scripts/harness.ps1 init -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun -AllowDeferredClarifications`
 - build
   - `make`
 - unit
@@ -135,34 +131,8 @@ worker exit requirements and snapshot scope. In a standalone target omit `harnes
   - `pwsh -NoProfile -File harness/scripts/bootstrap_initial_commit.ps1 -DryRun`
 - bootstrap initial commit
   - `pwsh -NoProfile -File harness/scripts/bootstrap_initial_commit.ps1 -Commit -RequestApproval`
-- install reproducible dev environment
-  - `pwsh -NoProfile -File harness/scripts/install_dev_environment.ps1 -Force`
-- audit reproducible dev environment
-  - `pwsh -NoProfile -File harness/scripts/audit_dev_environment.ps1`
-- install service contract
-  - `pwsh -NoProfile -File harness/scripts/install_service_contract.ps1 -Preset postgres-redis -Force`
-- audit service contract
-  - `pwsh -NoProfile -File harness/scripts/audit_service_contract.ps1`
-- start service contract
-  - `pwsh -NoProfile -File harness/scripts/run_service_contract.ps1 -Action up`
-- stop service contract
-  - `pwsh -NoProfile -File harness/scripts/run_service_contract.ps1 -Action down`
 - audit CI matrix and cache
   - `pwsh -NoProfile -File harness/scripts/audit_ci_matrix.ps1`
-- install release provenance workflow
-  - `pwsh -NoProfile -File harness/scripts/install_release_provenance_workflow.ps1 -Force`
-- audit release provenance workflow
-  - `pwsh -NoProfile -File harness/scripts/audit_release_provenance.ps1`
-- install security baseline
-  - `pwsh -NoProfile -File harness/scripts/install_security_baseline.ps1 -Force`
-- audit security baseline
-  - `pwsh -NoProfile -File harness/scripts/audit_security_baseline.ps1`
-- audit GitHub security settings
-  - `pwsh -NoProfile -File harness/scripts/audit_security_baseline.ps1 -CheckGitHubSecuritySettings`
-- install pre-commit baseline
-  - `pwsh -NoProfile -File harness/scripts/install_precommit_baseline.ps1 -Force`
-- audit pre-commit baseline
-  - `pwsh -NoProfile -File harness/scripts/audit_precommit_baseline.ps1`
 - harness status snapshot
   - `pwsh -NoProfile -File harness/scripts/get_harness_status.ps1`
 - telegram notification dry run
@@ -258,7 +228,8 @@ worker exit requirements and snapshot scope. In a standalone target omit `harnes
 - build/test and owner validation defaults come from `harness/project/configs/project_profile.json`.
 - new-project defaults can be generated from `init_project_adapter.ps1 -Language <language> -Framework <framework>`.
 - requirements-only setup can use `init_project_adapter.ps1 -RequirementsFile <brief.md> -Interactive` to infer or ask for the target environment.
-- one-file setup can use `start_from_intake.ps1` after filling `docs/project_intake.md`; it runs intake review first unless `-SkipIntakeReview` is passed.
+- one-file setup can use `harness.ps1 init -IntakeFile docs/project_intake.md` (or `start_from_intake.ps1`) after filling the intake; it runs intake review first unless `start_from_intake.ps1 -SkipIntakeReview` is used.
+- init writes files only; the first commit stays a separate step through `bootstrap_initial_commit.ps1`.
 - intake startup generates `docs/env_manifest.md`, `.env.example`, and `harness/reports/sensitive_followups.md` from safe intake sections.
 - real private token, password, and API key values stay outside Git; the harness records names and local/mock setup only.
 - failure classification patterns also come from `harness/project/configs/project_profile.json`.
@@ -276,8 +247,7 @@ worker exit requirements and snapshot scope. In a standalone target omit `harnes
 - Git gates reject no-op or failure-masking validation commands such as `true`, `exit 0`, or `|| true`.
 - Hybrid PR control uses GitHub CLI `gh`; authenticate once with `gh auth login` or set `HARNESS_GH_PATH` when `gh` is not on `PATH`.
 - GitHub server policy control uses repository rulesets through `gh api`; the authenticated account must have repository administration permission.
-- Dev environment, service contract, CI matrix/cache, and release provenance setup are generated from `harness/project/configs/project_profile.json`.
-- Security baseline and pre-commit setup are generated from `harness/project/configs/project_profile.json`.
+- The CI matrix/cache workflow is generated from `harness/project/configs/project_profile.json`.
 # Execution usage (2026-10-15)
 
 - Standalone: `pwsh -NoProfile -File scripts/get_execution_usage.ps1 [-Json]`

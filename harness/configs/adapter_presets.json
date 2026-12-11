@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "description": "Language presets for init_project_adapter.ps1. A preset matches when the normalized -Language is in languages; a framework entry matches the normalized -Framework and overrides kind, tool, or individual commands. {tool} in a command is replaced by the tool name, or by the wrapper path when the wrapper file exists in the repository root.",
+  "default": {
+    "kind": "generic",
+    "runtime": "",
+    "source_layout": "",
+    "commands": {
+      "build": "make",
+      "unit": "make unit",
+      "integration": "make integration",
+      "benchmark_smoke": "make benchmark-smoke",
+      "release": "make release",
+      "full_cycle": "pwsh -NoProfile -File harness/scripts/run_harness_cycle.ps1"
+    }
+  },
+  "presets": [
+    {
+      "label": "C/C++",
+      "summary": "make by default, cmake when -Framework cmake",
+      "languages": ["c", "c11", "c17", "cpp", "c++"],
+      "runtime": "native executable",
+      "kind": "systems",
+      "frameworks": {
+        "cmake": {
+          "commands": {
+            "build": "cmake --build build",
+            "unit": "ctest --test-dir build",
+            "integration": "ctest --test-dir build",
+            "benchmark_smoke": "ctest --test-dir build -R smoke",
+            "release": "cmake --build build --config Release"
+          }
+        }
+      }
+    },
+    {
+      "label": "Node/JavaScript/TypeScript",
+      "summary": "npm build/test defaults; backend owners for express/fastify/nestjs",
+      "languages": ["node", "nodejs", "javascript", "typescript", "ts", "js"],
+      "runtime": "Node.js",
+      "kind": "frontend",
+      "commands": {
+        "build": "npm run build",
+        "unit": "npm test",
+        "integration": "npm run test:integration",
+        "benchmark_smoke": "npm run benchmark:smoke",
+        "release": "npm run build"
+      },
+      "frameworks": {
+        "express": { "kind": "backend" },
+        "fastify": { "kind": "backend" },
+        "nestjs": { "kind": "backend" },
+        "nest": { "kind": "backend" }
+      }
+    },
+    {
+      "label": "Python",
+      "summary": "compileall, pytest, python -m build",
+      "languages": ["python", "py"],
+      "runtime": "Python",
+      "kind": "backend",
+      "commands": {
+        "build": "python -m compileall .",
+        "unit": "python -m pytest tests/unit",
+        "integration": "python -m pytest tests/integration",
+        "benchmark_smoke": "python -m pytest tests -m smoke",
+        "release": "python -m build"
+      }
+    },
+    {
+      "label": "Java/Kotlin",
+      "summary": "gradle by default, maven when -Framework maven",
+      "languages": ["java", "kotlin"],
+      "runtime": "JVM",
+      "kind": "backend",
+      "source_layout": "jvm",
+      "tool": { "name": "gradle", "wrapper": "gradlew", "windows": ".\\gradlew.bat", "unix": "./gradlew" },
+      "commands": {
+        "build": "{tool} build -x test",
+        "unit": "{tool} test",
+        "integration": "{tool} check",
+        "benchmark_smoke": "{tool} test --tests \"*ApplicationTests\"",
+        "release": "{tool} assemble"
+      },
+      "frameworks": {
+        "maven": {
+          "tool": { "name": "mvn", "wrapper": "mvnw", "windows": ".\\mvnw.cmd", "unix": "./mvnw" },
+          "commands": {
+            "build": "{tool} package -DskipTests",
+            "unit": "{tool} test",
+            "integration": "{tool} verify",
+            "benchmark_smoke": "{tool} test -Dgroups=smoke",
+            "release": "{tool} package"
+          }
+        }
+      }
+    },
+    {
+      "label": ".NET/C#",
+      "summary": "dotnet build/test/publish",
+      "languages": ["csharp", "c#", "dotnet", ".net"],
+      "runtime": ".NET",
+      "kind": "backend",
+      "commands": {
+        "build": "dotnet build",
+        "unit": "dotnet test",
+        "integration": "dotnet test",
+        "benchmark_smoke": "dotnet test --filter Smoke",
+        "release": "dotnet publish -c Release"
+      }
+    },
+    {
+      "label": "Go",
+      "summary": "go build/test",
+      "languages": ["go", "golang"],
+      "runtime": "Go",
+      "kind": "backend",
+      "commands": {
+        "build": "go build ./...",
+        "unit": "go test ./...",
+        "integration": "go test ./...",
+        "benchmark_smoke": "go test ./... -run Smoke",
+        "release": "go build ./..."
+      }
+    },
+    {
+      "label": "Rust",
+      "summary": "cargo build/test",
+      "languages": ["rust", "rs"],
+      "runtime": "Rust",
+      "kind": "systems",
+      "commands": {
+        "build": "cargo build",
+        "unit": "cargo test",
+        "integration": "cargo test",
+        "benchmark_smoke": "cargo test smoke",
+        "release": "cargo build --release"
+      }
+    }
+  ]
+}

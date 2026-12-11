@@ -59,10 +59,6 @@
 - harness-generated files are written in UTF-8
 - notification tokens are read from environment variables and are not committed
 - duplicate notification signatures are suppressed under `harness/state/notifications/`
-- devcontainer and toolchain manifest exist when shared development environment setup is required
-- service contract does not contain real secret-like values
-- security baseline files exist for Dependabot, Scorecard, and supported CodeQL languages
-- pre-commit baseline exists for lightweight formatting, private-key, file-size, YAML/JSON, and line-ending checks
 
 ## 7. Git Governance
 
@@ -88,9 +84,6 @@
 - GitHub policy audit verifies the server ruleset protects `main` with PR-only updates, delete and force-push protection, strict required checks, and the configured review count
 - GitHub policy smoke verifies server ruleset audit/install behavior with a fake `gh api`
 - CI matrix/cache audit verifies `Harness CI` remains the required-check aggregator while matrix jobs run stack-specific setup and cache steps
-- release provenance audit verifies artifact upload and GitHub attestation workflow markers
-- security baseline audit verifies Dependabot, CodeQL when supported, OpenSSF Scorecard, and optional GitHub security settings
-- pre-commit audit verifies quality hooks without replacing harness Git workflow governance
 
 ## 8. Repository Hygiene
 
@@ -107,6 +100,4 @@
 - current status snapshot exists under `harness/reports/status.md` and `harness/reports/status.json`
 - notification dry-run can send or preview an attention message without writing secrets to Git
 - a current dry-run or preflight-only handoff record exists under `harness/reports/agent_runs/`
-- platform engineering smoke passes for dev environment, service contract, CI matrix/cache, and release provenance generation
-- security and quality smoke passes for security baseline and pre-commit generation
 - current state documentation matches the actual harness status
