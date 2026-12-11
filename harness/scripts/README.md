@@ -47,29 +47,18 @@ Preferred PowerShell entry points:
 - `generate_env_manifest.ps1`
 - `generate_profile_docs.ps1`
 - `generate_retry_prompt.ps1`
-- `dispatch_retry_prompt.ps1`
+- `dispatch_retry_prompt.ps1` (loads `seed_assignment.ps1`, `seed_retry.ps1` for the shared packet sections and worker launch)
 - `run_retry_handoff.ps1`
-- `dispatch_seed_plan.ps1`
+- `dispatch_seed_plan.ps1` (loads `seed_plan.ps1`, `seed_assignment.ps1`, `seed_retry.ps1`, `seed_promotion.ps1`, `seed_run.ps1`, `seed_report.ps1`)
 - `run_seed_handoff.ps1`
 - `get_seed_handoff_resume.ps1`
 - `send_harness_notification.ps1`
-- `install_dev_environment.ps1`
-- `audit_dev_environment.ps1`
-- `install_service_contract.ps1`
-- `audit_service_contract.ps1`
-- `run_service_contract.ps1`
 - `audit_ci_matrix.ps1`
-- `install_release_provenance_workflow.ps1`
-- `audit_release_provenance.ps1`
-- `install_security_baseline.ps1`
-- `audit_security_baseline.ps1`
-- `install_precommit_baseline.ps1`
-- `audit_precommit_baseline.ps1`
 - `audit_generated_artifacts.ps1`
 - `audit_porting_layout.ps1`
 - `audit_git_remote_auth.ps1`
 - `bootstrap_initial_commit.ps1`
-- `init_project_adapter.ps1`
+- `init_project_adapter.ps1` (loads `project_init.ps1`; language presets are data in `configs/adapter_presets.json`)
 - `claim_assignment.ps1`
 - `complete_assignment.ps1`
 
@@ -81,8 +70,6 @@ On Linux/macOS, `setup_portable_runtime.sh` normalizes shell executable bits, in
 `run_operational_smoke.sh` creates a temporary target repository and verifies retry, assignment, seed handoff, and fake live Codex behavior without a real target application.
 `run_pr_control_smoke.sh` creates a temporary target repository with a fake `gh` executable and verifies PR open, check status, and guarded merge control without contacting GitHub.
 `run_github_policy_smoke.sh` creates a temporary target repository with a fake `gh api` implementation and verifies GitHub ruleset audit/install behavior without contacting GitHub.
-`run_platform_engineering_smoke.sh` creates a temporary target repository and verifies devcontainer/toolchain, service contract, CI matrix/cache, and release provenance generation without network access.
-`run_security_quality_smoke.sh` creates a temporary target repository with a fake `gh` executable and verifies Dependabot, CodeQL, OpenSSF Scorecard, GitHub security setting audit, and pre-commit baseline behavior without contacting GitHub.
 
 `run_seed_handoff.ps1` refreshes the local Git hook installation before preflight so isolated worktrees use the shared repository hooks instead of branch-local copies.
 
@@ -125,16 +112,6 @@ pwsh -NoProfile -File harness/scripts/get_harness_status.ps1
 pwsh -NoProfile -File harness/scripts/get_seed_handoff_resume.ps1 -PlanFile harness/reports/seed_plans/<plan-file>.md
 pwsh -NoProfile -File harness/scripts/run_seed_handoff.ps1 -Resume -PlanFile harness/reports/seed_plans/<plan-file>.md
 pwsh -NoProfile -File harness/scripts/send_harness_notification.ps1 -DryRun -Force -Message "Harness notification test" -Provider telegram
-pwsh -NoProfile -File harness/scripts/install_dev_environment.ps1 -Force
-pwsh -NoProfile -File harness/scripts/audit_dev_environment.ps1
-pwsh -NoProfile -File harness/scripts/install_service_contract.ps1 -Preset postgres-redis -Force
-pwsh -NoProfile -File harness/scripts/audit_service_contract.ps1
-pwsh -NoProfile -File harness/scripts/install_release_provenance_workflow.ps1 -Force
-pwsh -NoProfile -File harness/scripts/audit_release_provenance.ps1
-pwsh -NoProfile -File harness/scripts/install_security_baseline.ps1 -Force
-pwsh -NoProfile -File harness/scripts/audit_security_baseline.ps1
-pwsh -NoProfile -File harness/scripts/install_precommit_baseline.ps1 -Force
-pwsh -NoProfile -File harness/scripts/audit_precommit_baseline.ps1
 pwsh -NoProfile -File harness/scripts/audit_generated_artifacts.ps1
 pwsh -NoProfile -File harness/scripts/audit_porting_layout.ps1
 pwsh -NoProfile -File harness/scripts/audit_git_remote_auth.ps1 -CheckGitHubApi
@@ -193,18 +170,6 @@ GitHub policy smoke from the harness checkout:
 sh scripts/run_github_policy_smoke.sh
 ```
 
-Platform engineering smoke from the harness checkout:
-
-```sh
-sh scripts/run_platform_engineering_smoke.sh
-```
-
-Security and quality smoke from the harness checkout:
-
-```sh
-sh scripts/run_security_quality_smoke.sh
-```
-
 Live seed handoff defaults to:
 
 - retry a failed worker assignment up to 3 attempts
@@ -223,12 +188,7 @@ Validation writes to:
 - `harness/reports/status.json`
 - `harness/reports/sensitive_followups.md`
 - `harness/reports/notifications_log.md`
-- `harness/reports/dev_environment_audit.md`
-- `harness/reports/service_contract_audit.md`
 - `harness/reports/ci_matrix_audit.md`
-- `harness/reports/release_provenance_audit.md`
-- `harness/reports/security_baseline_audit.md`
-- `harness/reports/precommit_baseline_audit.md`
 - `harness/reports/test_results/`
 - `harness/reports/logs/`
 
@@ -328,7 +288,7 @@ From the Harness development root, run `pwsh -NoProfile -File scripts/test_harne
 These commands need Git and PowerShell, but no project profile, AI provider or external API.
 Artifacts are kept under `.test-output/`. See `../docs/improvement_backlog.md` for migration details and unverified areas.
 
-`assignment_state.ps1` is loaded by the common module. `run_assignment_worker.ps1` is an internal host invoked only with a matching durable invocation ID. `repair_assignment_state.ps1 -Agent <owner> [-AssignmentId <id>]` reconciles journals and confirmed exits in a configured target. See `../docs/recovery_design.md` for the state contract, blocked cases and deployment requirements. `HARNESS_CODEX_PATH` selects an explicit CLI executable, including a fake CLI for offline tests.
+`assignment_state.ps1` is loaded by the common module. `harness_common.ps1` is only a loader: leases live in `harness_lease.ps1`, paths and file writes in `harness_files.ps1`, child processes in `harness_process.ps1`, profile access in `harness_profile.ps1` and queue recovery and retry history in `assignment_queue.ps1`. `git_workflow_common.ps1` is likewise only a loader for `git_query.ps1` (git facts), `git_hook_inputs.ps1` (pending merge and pushed refs), `git_workflow_policy.ps1` (branch policy and gate commands), `git_workflow_state.ps1` (validation/approval/promotion records), `git_worktree.ps1` (assignment branches and worktrees) and `git_branch_audit.ps1` (protected branch audit). Lower modules never call higher ones. `run_assignment_worker.ps1` is an internal host invoked only with a matching durable invocation ID. `repair_assignment_state.ps1 -Agent <owner> [-AssignmentId <id>]` reconciles journals and confirmed exits in a configured target. See `../docs/recovery_design.md` for the state contract, blocked cases and deployment requirements. `HARNESS_CODEX_PATH` selects an explicit CLI executable, including a fake CLI for offline tests.
 
 # 2026-10-15 추가 진입점
 
@@ -345,4 +305,3 @@ Artifacts are kept under `.test-output/`. See `../docs/improvement_backlog.md` f
 - `test_harness_entrypoints.ps1`: 같은 격리 fixture를 PowerShell 직접 호출·Bash·Windows CMD로 실행합니다. 전체 자체 테스트가 shell fixture를 재사용해 연결하며 단독 실행 시 fixture를 생성합니다. Windows 30개, Linux 20개입니다.
 
 운영 범위는 [배치 지원](../docs/layout_support.md), [사용량 정책](../docs/execution_usage.md)을 참고하세요.
-

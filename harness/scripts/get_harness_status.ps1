@@ -221,12 +221,12 @@ $doneFailCount = 0
 if (Test-Path -LiteralPath $assignmentsRoot) {
     $inboxCount = @(Get-ChildItem -LiteralPath $assignmentsRoot -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "[/\\]inbox[/\\]" }).Count
     $inProgressCount = @(Get-ChildItem -LiteralPath $assignmentsRoot -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "[/\\]in_progress[/\\]" }).Count
-    foreach($file in @(Get-ChildItem -LiteralPath $assignmentsRoot -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "[/\\]done[/\\].*__pass\.md$" })) {
+    foreach ($file in @(Get-ChildItem -LiteralPath $assignmentsRoot -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "[/\\]done[/\\].*__pass\.md$" })) {
         try {
-            $owner=Split-Path -Leaf (Split-Path -Parent $file.DirectoryName)
-            Assert-AssignmentCompletionEvidence $rootDir $owner ($file.BaseName -replace '__pass$','') ([IO.File]::ReadAllText($file.FullName)) | Out-Null
+            $owner = Split-Path -Leaf (Split-Path -Parent $file.DirectoryName)
+            Assert-AssignmentCompletionEvidence $rootDir $owner ($file.BaseName -replace '__pass$', '') ([IO.File]::ReadAllText($file.FullName)) | Out-Null
             $donePassCount++
-        } catch {$doneUnverifiedCount++}
+        } catch { $doneUnverifiedCount++ }
     }
     $doneFailCount = @(Get-ChildItem -LiteralPath $assignmentsRoot -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "[/\\]done[/\\].*__fail\.md$" }).Count
 }
@@ -294,7 +294,11 @@ if (-not (Test-Path -LiteralPath $intakePath) -and [string]::IsNullOrWhiteSpace(
     Add-TextItem -List $nextActions -Value "inspect the seed dispatch summary and agent run summary"
     Add-TextItem -List $nextActions -Value $failureClassification.next_action
     Add-TextItem -List $nextActions -Value "refresh the seed resume report before rerunning live workers"
-    $seedPlanForCommand = if ([string]::IsNullOrWhiteSpace($seedPlanFile)) { "harness/reports/seed_plans/<plan-file>.md" } else { $seedPlanFile }
+    $seedPlanForCommand = if ([string]::IsNullOrWhiteSpace($seedPlanFile)) {
+        "harness/reports/seed_plans/<plan-file>.md"
+    } else {
+        $seedPlanFile
+    }
     if ($failureClassification.retryable) {
         $nextCommand = "pwsh -NoProfile -File harness/scripts/run_seed_handoff.ps1 -Resume -PlanFile $seedPlanForCommand"
     } else {
@@ -356,11 +360,11 @@ if (Test-Path -LiteralPath $intakeReviewPath) {
     }
 }
 
-if($doneUnverifiedCount -gt 0){
-    $overallStatus='needs_recovery';$phase='validation_unverified';$userActionRequired=$true
+if ($doneUnverifiedCount -gt 0) {
+    $overallStatus = 'needs_recovery'; $phase = 'validation_unverified'; $userActionRequired = $true
     Add-TextItem -List $blocking -Value 'completed assignments have missing, stale or invalid execution evidence'
     Add-TextItem -List $nextActions -Value 'inspect evidence and explicitly revalidate the completed assignment; automatic promotion is blocked'
-    $nextCommand=''
+    $nextCommand = ''
 }
 $statusObject = [pscustomobject]@{
     status = $overallStatus
@@ -410,9 +414,21 @@ $statusObject.next_command = $nextCommand
 $jsonText = $statusObject | ConvertTo-Json -Depth 10
 Write-Utf8File -Path $statusJsonPath -Content $jsonText
 
-$listNextActions = if ($nextActions.Count -eq 0) { "- none" } else { ($nextActions | ForEach-Object { "- $_" }) -join [Environment]::NewLine }
-$listBlocking = if ($blocking.Count -eq 0) { "- none" } else { ($blocking | ForEach-Object { "- $_" }) -join [Environment]::NewLine }
-$listNonBlocking = if ($nonBlocking.Count -eq 0) { "- none" } else { ($nonBlocking | ForEach-Object { "- $_" }) -join [Environment]::NewLine }
+$listNextActions = if ($nextActions.Count -eq 0) {
+    "- none"
+} else {
+    ($nextActions | ForEach-Object { "- $_" }) -join [Environment]::NewLine
+}
+$listBlocking = if ($blocking.Count -eq 0) {
+    "- none"
+} else {
+    ($blocking | ForEach-Object { "- $_" }) -join [Environment]::NewLine
+}
+$listNonBlocking = if ($nonBlocking.Count -eq 0) {
+    "- none"
+} else {
+    ($nonBlocking | ForEach-Object { "- $_" }) -join [Environment]::NewLine
+}
 $markdownText = @"
 # Harness Status
 

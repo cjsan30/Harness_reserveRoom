@@ -22,12 +22,7 @@ It is responsible for:
 - Git workflow gating
 - optional hybrid GitHub PR control for the final `main` merge
 - optional GitHub repository ruleset audit and installation
-- reproducible development environment generation
-- service dependency contracts for local and CI execution
 - CI matrix/cache policy generation
-- release provenance workflow generation
-- security baseline generation and audit
-- pre-commit quality baseline generation and audit
 
 The harness is not product code. Its job is to keep the execution loop safe, observable, and repeatable.
 
@@ -74,8 +69,7 @@ When adding or changing user-visible workflow steps or commands, update `harness
 - Enforce the local Git workflow described in `harness/configs/git_policy.md`
 - Use GitHub PR control scripts for `main` only after the local final gate and approval have passed
 - Keep GitHub server policy audit/install aligned with the local Git workflow when hybrid PR control is used
-- Keep devcontainer, service contract, CI matrix/cache, and release provenance files generated from the active project profile
-- Keep Dependabot, CodeQL, OpenSSF Scorecard, and pre-commit baseline generated from the active project profile
+- Keep the CI matrix/cache workflow generated from the active project profile
 
 ## Failure Types
 
@@ -169,7 +163,6 @@ Rules:
 - GitHub ruleset control must use `install_github_ruleset.ps1` and `audit_github_policy.ps1`
 - the default server ruleset blocks delete and force-push, requires PRs, requires one approving review, and requires strict `Harness CI`
 - platform engineering changes must keep `Harness CI` as the required-check aggregator even when matrix jobs are added
-- pre-commit must remain a lightweight quality layer; harness Git hooks remain authoritative for Git governance
 - `install_git_hooks.ps1` must keep `core.hooksPath` aligned with the repository's absolute `.githooks` path so isolated worktrees use the shared hooks
 - `pre-push` validates actual ref updates and rejects refspec bypasses into protected branches
 - `pre-rebase` blocks rebases on protected branches

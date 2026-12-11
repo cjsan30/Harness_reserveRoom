@@ -104,34 +104,12 @@ The GitHub policy smoke uses a fake `gh api` implementation to verify ruleset au
 sh scripts/run_github_policy_smoke.sh
 ```
 
-The platform engineering smoke verifies generated devcontainer/toolchain manifest, service contract, CI matrix/cache workflow, and release provenance workflow in a temporary repository:
-
-```sh
-sh scripts/run_platform_engineering_smoke.sh
-```
-
-The security and quality smoke verifies Dependabot, CodeQL, OpenSSF Scorecard, GitHub security setting audit, and pre-commit baseline behavior in a temporary repository:
-
-```sh
-sh scripts/run_security_quality_smoke.sh
-```
-
 For a real GitHub repository, install the harness Actions workflow after adapter setup:
 
 ```powershell
 pwsh -NoProfile -File harness/scripts/install_github_actions_workflow.ps1
 pwsh -NoProfile -File harness/scripts/install_github_ruleset.ps1
 pwsh -NoProfile -File harness/scripts/audit_github_policy.ps1
-pwsh -NoProfile -File harness/scripts/install_dev_environment.ps1 -Force
-pwsh -NoProfile -File harness/scripts/audit_dev_environment.ps1
-pwsh -NoProfile -File harness/scripts/install_service_contract.ps1 -Preset postgres-redis -Force
-pwsh -NoProfile -File harness/scripts/audit_service_contract.ps1
-pwsh -NoProfile -File harness/scripts/install_release_provenance_workflow.ps1 -Force
-pwsh -NoProfile -File harness/scripts/audit_release_provenance.ps1
-pwsh -NoProfile -File harness/scripts/install_security_baseline.ps1 -Force
-pwsh -NoProfile -File harness/scripts/audit_security_baseline.ps1
-pwsh -NoProfile -File harness/scripts/install_precommit_baseline.ps1 -Force
-pwsh -NoProfile -File harness/scripts/audit_precommit_baseline.ps1
 ```
 
 ## Git Hooks
@@ -164,8 +142,6 @@ These are intentionally rewritten per target repository. The reusable engine is 
 - Operational smoke: retry, assignment, seed, and fake live Codex paths pass without a real target application.
 - PR control smoke: local final gate, local approval, required PR checks, and guarded PR merge control are wired together without needing GitHub network access.
 - GitHub policy smoke: server ruleset audit/install behavior is wired together without needing GitHub network access.
-- Platform engineering smoke: dev environment, service contract, CI matrix/cache, and release provenance generation are wired together without needing network access.
-- Security and quality smoke: Dependabot, CodeQL, OpenSSF Scorecard, GitHub security setting audit, and pre-commit baseline generation are wired together without needing network access.
 - Live handoff: a real worker assignment runs in an isolated worktree and records a pass/fail summary.
 
 A repository is not fully ported until at least preflight and one full cycle pass in the target repository. If the repository will use hybrid PR control, GitHub CLI authentication and GitHub branch protection or rulesets should also be configured in the target repository. Install and merge `.github/workflows/harness-ci.yml` before relying on it as a required check for protected `main`. Installing the harness ruleset requires repository administration permission.
@@ -175,14 +151,16 @@ A repository is not fully ported until at least preflight and one full cycle pas
 If you want the user to fill one file and let the harness start from it, create the intake template from the target repository root:
 
 ```powershell
-pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -CreateTemplate
+pwsh -NoProfile -File harness/scripts/harness.ps1 init -CreateTemplate
 ```
 
 Fill `docs/project_intake.md`, then run:
 
 ```powershell
-pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun
+pwsh -NoProfile -File harness/scripts/harness.ps1 init -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun
 ```
+
+`harness init -IntakeFile` runs `start_from_intake.ps1`; the script can still be called directly with the same options. Init writes files only, so create the first commit afterward with `bootstrap_initial_commit.ps1`.
 
 The intake flow first reviews the filled intake. By default it stops when requirements are missing, ambiguous, likely to need external access, or likely to cause avoidable worker retries. The review writes `docs/project_intake_questions.md` and `harness/reports/intake_review_report.md`; update the intake with answers, then rerun. To start anyway and let workers ask later, pass `-AllowDeferredClarifications` or set `clarification_mode: defer_allowed` in the intake.
 
@@ -235,4 +213,3 @@ After those variables are set, `get_harness_status.ps1` calls `send_harness_noti
 
 핵심 엔진은 독립 루트와 `<target>/harness`를 구분합니다. [지원 범위·명령 변환·hook 재설치](layout_support.md)를 확인하세요. 기존 worker를 종료·확인한 뒤 스크립트와 hook/bootstrap을 함께 갱신해야 합니다.
 새 실행은 `state/usage/` ledger를 유지하며 선택적 프로필 정책으로 제한합니다. [사용량 및 다음 실행 제한](execution_usage.md)을 참고하세요. 기존 실행은 소급 집계하지 않습니다.
-

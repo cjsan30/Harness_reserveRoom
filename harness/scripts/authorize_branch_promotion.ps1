@@ -90,7 +90,11 @@ $promotionRecord = [pscustomobject]@{
     report = ""
 }
 
-$stageLines = if ($requiredStages.Count -eq 0) { "- none" } else { ($requiredStages | ForEach-Object { "- $_" }) -join [Environment]::NewLine }
+$stageLines = if ($requiredStages.Count -eq 0) {
+    "- none"
+} else {
+    ($requiredStages | ForEach-Object { "- $_" }) -join [Environment]::NewLine
+}
 $reportContent = @"
 # Branch Promotion Authorization
 

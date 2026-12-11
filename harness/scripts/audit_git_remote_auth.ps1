@@ -100,8 +100,16 @@ try {
 }
 
 $statusValue = if ($issues.Count -eq 0) { "pass" } else { "fail" }
-$issueLines = if ($issues.Count -eq 0) { "- none" } else { ($issues | ForEach-Object { "- $_" }) -join [Environment]::NewLine }
-$warningLines = if ($warnings.Count -eq 0) { "- none" } else { ($warnings | ForEach-Object { "- $_" }) -join [Environment]::NewLine }
+$issueLines = if ($issues.Count -eq 0) {
+    "- none"
+} else {
+    ($issues | ForEach-Object { "- $_" }) -join [Environment]::NewLine
+}
+$warningLines = if ($warnings.Count -eq 0) {
+    "- none"
+} else {
+    ($warnings | ForEach-Object { "- $_" }) -join [Environment]::NewLine
+}
 $reportPath = Get-HarnessConfiguredPath -RootDir $rootDir -Name "git_remote_auth_audit" -FallbackRelativePath "harness/reports/git_remote_auth_audit.md"
 $report = @"
 # Git Remote Auth Audit

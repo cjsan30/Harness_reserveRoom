@@ -186,9 +186,21 @@ if (-not (Test-Path -LiteralPath $gitIgnorePath)) {
 }
 
 $statusValue = if ($issues.Count -eq 0) { "pass" } else { "fail" }
-$issueLines = if ($issues.Count -eq 0) { "- none" } else { ($issues | ForEach-Object { "- $_" }) -join [Environment]::NewLine }
-$warningLines = if ($warnings.Count -eq 0) { "- none" } else { ($warnings | ForEach-Object { "- $_" }) -join [Environment]::NewLine }
-$stagedLines = if ($stagedGenerated.Count -eq 0) { "- none" } else { ($stagedGenerated | ForEach-Object { "- $_" }) -join [Environment]::NewLine }
+$issueLines = if ($issues.Count -eq 0) {
+    "- none"
+} else {
+    ($issues | ForEach-Object { "- $_" }) -join [Environment]::NewLine
+}
+$warningLines = if ($warnings.Count -eq 0) {
+    "- none"
+} else {
+    ($warnings | ForEach-Object { "- $_" }) -join [Environment]::NewLine
+}
+$stagedLines = if ($stagedGenerated.Count -eq 0) {
+    "- none"
+} else {
+    ($stagedGenerated | ForEach-Object { "- $_" }) -join [Environment]::NewLine
+}
 
 $reportPath = Get-HarnessConfiguredPath -RootDir $rootDir -Name "generated_artifacts_audit" -FallbackRelativePath "harness/reports/generated_artifacts_audit.md"
 $report = @"

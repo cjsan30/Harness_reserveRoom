@@ -289,9 +289,9 @@ foreach ($block in $assignmentBlocks) {
                 $nextCommand = "none"
             } catch {
                 $recoverableCount += 1
-                $state='validation_unverified';$result='unverified'
-                $nextAction='inspect missing, stale or invalid completion evidence; no automatic rerun or promotion'
-                $nextCommand='none'
+                $state = 'validation_unverified'; $result = 'unverified'
+                $nextAction = 'inspect missing, stale or invalid completion evidence; no automatic rerun or promotion'
+                $nextCommand = 'none'
             }
         } elseif ($state -eq "done" -and $result -eq "fail") {
             $failedCount += 1

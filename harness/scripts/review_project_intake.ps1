@@ -6,129 +6,12 @@ param(
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "harness_common.ps1")
-. (Join-Path $PSScriptRoot "intake_safety.ps1")
+. (Join-Path $PSScriptRoot "intake_document.ps1")
 
 $rootDir = Get-HarnessRoot -ScriptDirectory $PSScriptRoot
 $intakePath = Resolve-ProjectPath -RootDir $rootDir -ProjectPath $IntakeFile -Label "project intake file"
 $reportPath = Resolve-HarnessEnginePath -RootDir $rootDir -ProjectPath "harness/reports/intake_review_report.md" -Label "intake review report"
 $questionsPath = Resolve-ProjectPath -RootDir $rootDir -ProjectPath "docs/project_intake_questions.md" -Label "intake questions"
-
-function Get-IntakeSectionText {
-    param(
-        [Parameter(Mandatory = $true)]
-        [AllowEmptyCollection()]
-        [AllowEmptyString()]
-        [string[]]$Lines,
-        [Parameter(Mandatory = $true)]
-        [string]$SectionName,
-        [int]$Level = 2
-    )
-
-    $header = ("#" * $Level) + " " + $SectionName
-    $startIndex = -1
-    for ($i = 0; $i -lt $Lines.Count; $i++) {
-        if ($Lines[$i].Trim() -eq $header) {
-            $startIndex = $i + 1
-            break
-        }
-    }
-
-    if ($startIndex -lt 0 -or $startIndex -ge $Lines.Count) {
-        return ""
-    }
-
-    $endIndex = $Lines.Count
-    for ($i = $startIndex; $i -lt $Lines.Count; $i++) {
-        $trimmed = $Lines[$i].Trim()
-        if ($trimmed -match "^#{1,$Level} ") {
-            $endIndex = $i
-            break
-        }
-    }
-
-    if ($endIndex -le $startIndex) {
-        return ""
-    }
-
-    return (@($Lines[$startIndex..($endIndex - 1)]) -join [Environment]::NewLine).Trim()
-}
-
-function Get-IntakeBlocks {
-    param(
-        [Parameter(Mandatory = $true)]
-        [AllowEmptyCollection()]
-        [AllowEmptyString()]
-        [string[]]$Lines,
-        [Parameter(Mandatory = $true)]
-        [string]$Header
-    )
-
-    $blocks = @()
-    $current = @()
-    $inside = $false
-    foreach ($line in $Lines) {
-        $trimmed = $line.Trim()
-        if ($trimmed -eq $Header) {
-            if ($inside) {
-                $blocks += ,@($current)
-                $current = @()
-            }
-            $inside = $true
-            continue
-        }
-
-        if ($inside -and $trimmed.StartsWith("## ") -and $trimmed -ne $Header) {
-            $blocks += ,@($current)
-            $current = @()
-            $inside = $false
-            continue
-        }
-
-        if ($inside) {
-            $current += $line
-        }
-    }
-
-    if ($inside) {
-        $blocks += ,@($current)
-    }
-
-    return @($blocks)
-}
-
-function Test-IntakePlaceholder {
-    param([string]$Value)
-
-    if ([string]::IsNullOrWhiteSpace($Value)) {
-        return $true
-    }
-
-    $trimmed = $Value.Trim()
-    $normalized = ($trimmed -replace "^[\s>*-]+", "").Trim()
-    return ($normalized -eq "none" -or
-        $normalized -eq "no known constraints" -or
-        $normalized -eq "observable pass condition" -or
-        $normalized.StartsWith("<") -or
-        $trimmed.StartsWith("Write a concrete task") -or
-        $trimmed.StartsWith("Describe what must be built") -or
-        $trimmed.StartsWith("Leave command values blank") -or
-        $trimmed.StartsWith("Add one or more"))
-}
-
-function Test-IntakeScalarUnset {
-    param([string]$Value)
-
-    if ([string]::IsNullOrWhiteSpace($Value)) {
-        return $true
-    }
-
-    $trimmed = $Value.Trim()
-    return ($trimmed.StartsWith("<") -or
-        $trimmed.StartsWith("Write a concrete task") -or
-        $trimmed.StartsWith("Describe what must be built") -or
-        $trimmed.StartsWith("Leave command values blank") -or
-        $trimmed.StartsWith("Add one or more"))
-}
 
 function Add-ReviewItem {
     param(
@@ -275,11 +158,31 @@ if ($vagueHits.Count -gt 0 -and (Test-IntakePlaceholder -Value $assumptionsText)
 }
 
 $externalPatterns = @(
-    @{ Name = "auth"; Pattern = "\b(auth|login|oauth|jwt|session)\b"; Question = "For auth/login, specify provider, session model, roles, and whether mock/local auth is acceptable." },
-    @{ Name = "payments"; Pattern = "\b(payment|billing|stripe|checkout)\b"; Question = "For payments/billing, specify provider, sandbox mode, required env vars, and whether payment can be mocked." },
-    @{ Name = "email"; Pattern = "\b(email|smtp|sendgrid|mailgun)\b"; Question = "For email, specify provider, sending mode, required env vars, and local fallback behavior." },
-    @{ Name = "database"; Pattern = "\b(database|postgres|mysql|supabase|firebase|redis|mongodb)\b"; Question = "For external data stores, specify local vs remote setup, migration command, and required connection env vars." },
-    @{ Name = "external-api"; Pattern = "\b(openai|llm|api key|external api|webhook)\b"; Question = "For external APIs, specify provider, required env vars, rate/error behavior, and mock strategy." }
+    @{
+        Name = "auth"
+        Pattern = "\b(auth|login|oauth|jwt|session)\b"
+        Question = "For auth/login, specify provider, session model, roles, and whether mock/local auth is acceptable."
+    },
+    @{
+        Name = "payments"
+        Pattern = "\b(payment|billing|stripe|checkout)\b"
+        Question = "For payments/billing, specify provider, sandbox mode, required env vars, and whether payment can be mocked."
+    },
+    @{
+        Name = "email"
+        Pattern = "\b(email|smtp|sendgrid|mailgun)\b"
+        Question = "For email, specify provider, sending mode, required env vars, and local fallback behavior."
+    },
+    @{
+        Name = "database"
+        Pattern = "\b(database|postgres|mysql|supabase|firebase|redis|mongodb)\b"
+        Question = "For external data stores, specify local vs remote setup, migration command, and required connection env vars."
+    },
+    @{
+        Name = "external-api"
+        Pattern = "\b(openai|llm|api key|external api|webhook)\b"
+        Question = "For external APIs, specify provider, required env vars, rate/error behavior, and mock strategy."
+    }
 )
 foreach ($entry in $externalPatterns) {
     if ($fullProjectText.ToLowerInvariant() -match $entry.Pattern) {

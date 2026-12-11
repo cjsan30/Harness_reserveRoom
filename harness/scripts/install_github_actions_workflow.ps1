@@ -78,28 +78,11 @@ __CACHE_PATHS__
           HARNESS_CI_MODE: "true"
         run: sh harness/scripts/setup_portable_runtime.sh
 
-      - name: Start service dependencies
-        shell: bash
-        run: |
-          if [ -f docker-compose.harness.yml ]; then
-            docker compose -f docker-compose.harness.yml up -d --wait
-          else
-            echo "no service contract compose file"
-          fi
-
       - name: Run harness full cycle
         shell: bash
         env:
           HARNESS_CI_MODE: "true"
         run: pwsh -NoProfile -File harness/scripts/run_harness_cycle.ps1 -SkipRetryPrompt
-
-      - name: Stop service dependencies
-        if: always()
-        shell: bash
-        run: |
-          if [ -f docker-compose.harness.yml ]; then
-            docker compose -f docker-compose.harness.yml down --remove-orphans
-          fi
 
   harness:
     name: Harness CI

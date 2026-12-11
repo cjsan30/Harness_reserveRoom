@@ -16,7 +16,7 @@ pwsh -NoProfile -File scripts/harness.ps1 test
 
 | 명령 | 기존 진입점 | 효과 |
 | --- | --- | --- |
-| `init` | init_project_adapter | 프로필·설명 문서·ignore 등 생성. `-Force`, `-ListPresets`, 프로젝트/언어/요구사항 옵션 지원 |
+| `init` | init_project_adapter / start_from_intake / review_project_intake | 프로필·설명 문서·ignore 등 생성. 프로젝트/언어/요구사항 옵션으로 바로 만들거나 `-IntakeFile`로 intake 문서에서 시작. 파일만 쓰고 첫 커밋은 하지 않음 |
 | `doctor` | run_harness_preflight | 기존 사전 검사, 쓰기 가능 검사·진단 디렉터리·보고서 생성. hook 설치/활성화는 하지 않음 |
 | `run -PlanFile <file>` | run_seed_handoff | 기본은 실제 seed 실행. hook 설치·preflight·작업자·기존 자동 승격 절차 포함 |
 | `resume -PlanFile <file>` | get_seed_handoff_resume | 재개 상태와 보고서 생성. 작업자 실행이나 강제 복구 없음 |
@@ -27,7 +27,11 @@ pwsh -NoProfile -File scripts/harness.ps1 test
 
 `run`과 `resume`는 대상 루트 내부의 명시적 `-PlanFile`이 필요합니다. 최신 파일을 자동 선택하지 않습니다. `-RequirementsFile`도 루트 내부 파일이어야 합니다. 이 검사는 경로 정규화 기반이며 임의 junction/symlink에 대한 OS sandbox를 제공하는 것은 아닙니다.
 
-`init` 옵션: `-ProjectName`, `-Requirements`, `-RequirementsFile`, `-Language`, `-Runtime`, `-Framework`, `-Ide`, `-ApplicationType`, `-Force`, `-ListPresets`. 대화식 초기화와 기타 고급 옵션은 기존 스크립트를 직접 사용합니다. 요구사항에는 credential을 넣지 마세요.
+`init` 옵션: `-ProjectName`, `-Requirements`, `-RequirementsFile`, `-Language`, `-Runtime`, `-Framework`, `-Ide`, `-ApplicationType`, `-Force`, `-ListPresets`, `-RunPreflight`. 대화식 초기화는 기존 스크립트를 직접 사용합니다. 요구사항에는 credential을 넣지 마세요.
+
+`init -IntakeFile <path>`는 intake 문서 하나로 시작합니다. 검토 → 프로필·문서 생성 → env manifest → seed plan 순서이며, 추가 옵션은 `-Force`, `-RunPreflight`, `-RunSeedDryRun`, `-SkipSeedPlan`, `-AllowDeferredClarifications`입니다. `-CreateTemplate`은 빈 intake 양식을 만들고, `-ReviewOnly`는 작성된 intake를 검토만 합니다(seed plan 필요 여부는 `-SkipSeedPlan`으로 끔). intake 방식에서는 프로젝트 정보를 문서에서 읽으므로 `-ProjectName`·`-Language` 같은 옵션을 함께 쓰면 인자 오류(2)입니다.
+
+init은 파일만 씁니다. 저장소에 커밋이 없으면 마지막에 첫 커밋 명령(`bootstrap_initial_commit.ps1 -DryRun`, `-Commit -RequestApproval`)을 안내합니다.
 
 `run` 및 `resume -Execute` 옵션: `-Model`, `-MaxWorkerAttempts`, `-StaleAfterSeconds`, `-Ephemeral`, `-DryRun`, `-PreflightOnly`, `-StopOnWorkerFailure`, `-SkipAutoAdvanceGit`. 양의 정수가 아닌 제한, 중복·알 수 없는 옵션, `-DryRun`과 `-PreflightOnly` 동시 지정은 거부합니다. 보고서만 조회하는 `resume`에 worker 실행 옵션을 붙여도 거부합니다.
 

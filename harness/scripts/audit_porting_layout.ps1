@@ -82,7 +82,11 @@ if (-not $standaloneHarness) {
     Add-LayoutWarning "standalone harness layout detected; nested target-root/harness layout audit was skipped"
 }
 
-$profileRelativePath = if ($standaloneHarness) { "project/configs/project_profile.json" } else { "harness/project/configs/project_profile.json" }
+$profileRelativePath = if ($standaloneHarness) {
+    "project/configs/project_profile.json"
+} else {
+    "harness/project/configs/project_profile.json"
+}
 $profilePath = Join-Path $rootDir (ConvertTo-HarnessNativeRelativePath -Path $profileRelativePath)
 if (Test-Path -LiteralPath $profilePath) {
     try {
@@ -97,8 +101,16 @@ if (Test-Path -LiteralPath $profilePath) {
 }
 
 $statusValue = if ($issues.Count -eq 0) { "pass" } else { "fail" }
-$issueLines = if ($issues.Count -eq 0) { "- none" } else { ($issues | ForEach-Object { "- $_" }) -join [Environment]::NewLine }
-$warningLines = if ($warnings.Count -eq 0) { "- none" } else { ($warnings | ForEach-Object { "- $_" }) -join [Environment]::NewLine }
+$issueLines = if ($issues.Count -eq 0) {
+    "- none"
+} else {
+    ($issues | ForEach-Object { "- $_" }) -join [Environment]::NewLine
+}
+$warningLines = if ($warnings.Count -eq 0) {
+    "- none"
+} else {
+    ($warnings | ForEach-Object { "- $_" }) -join [Environment]::NewLine
+}
 $reportPath = Get-HarnessConfiguredPath -RootDir $rootDir -Name "porting_layout_audit" -FallbackRelativePath "harness/reports/porting_layout_audit.md"
 $report = @"
 # Porting Layout Audit

@@ -32,32 +32,3 @@ function Convert-HarnessLayoutText {
     }
     return $Text
 }
-
-function Set-HarnessProfileLayout {
-    param([string]$RootDir, $Profile)
-    foreach ($field in @('harness', 'git_workflow')) {
-        $section = Get-ProjectObjectProperty $Profile $field
-        if ($null -eq $section) { continue }
-        foreach ($property in $section.PSObject.Properties) {
-            if ($property.Value -is [string] -and $property.Value -match '^harness[/\\]') {
-                $property.Value = Convert-HarnessLayoutPath $RootDir $property.Value
-            }
-        }
-    }
-    $commands = Get-ProjectObjectProperty $Profile 'commands'
-    if ($null -ne $commands -and $null -ne $commands.PSObject.Properties['full_cycle']) {
-        $commands.full_cycle = Convert-HarnessLayoutText $RootDir $commands.full_cycle
-    }
-    $owners = Get-ProjectObjectProperty $Profile 'owners'
-    if ($null -ne $owners) {
-        foreach ($property in $owners.PSObject.Properties) {
-            $owner = $property.Value
-            if ($null -ne $owner.PSObject.Properties['read']) { $owner.read = @($owner.read | ForEach-Object { Convert-HarnessLayoutPath $RootDir $_ } | Select-Object -Unique) }
-            if ($property.Name -eq 'manager-harness') {
-                $owner.validation = Convert-HarnessLayoutText $RootDir $owner.validation
-                if ($owner.work_area -eq 'harness' -and (Get-HarnessEngineRoot $RootDir) -eq [IO.Path]::GetFullPath($RootDir)) { $owner.work_area = 'project-wide' }
-            }
-        }
-    }
-    return $Profile
-}

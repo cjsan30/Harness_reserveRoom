@@ -14,13 +14,13 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "git_workflow_common.ps1")
 
 $rootDir = Get-HarnessRoot -ScriptDirectory $PSScriptRoot
-$provider=Get-HarnessConfiguredProvider $rootDir
+$provider = Get-HarnessConfiguredProvider $rootDir
 $runsDir = Get-HarnessConfiguredPath -RootDir $rootDir -Name "agent_runs" -FallbackRelativePath "harness/reports/agent_runs"
 $lockRoot = Get-HarnessLockRoot -RootDir $rootDir
 $dispatchPackets = Get-HarnessConfiguredPath -RootDir $rootDir -Name "dispatch_packets" -FallbackRelativePath "harness/reports/dispatch_packets"
 $assignmentLog = Get-HarnessConfiguredPath -RootDir $rootDir -Name "assignment_log" -FallbackRelativePath "harness/reports/assignment_log.md"
 $liveDispatchLog = Get-HarnessConfiguredPath -RootDir $rootDir -Name "live_dispatch_log" -FallbackRelativePath "harness/reports/live_dispatch_log.md"
-$providerLaunch=New-HarnessProviderLaunch $provider $rootDir (Join-Path $runsDir ($AssignmentId+'__last_message.txt')) $Model -Ephemeral:$Ephemeral
+$providerLaunch = New-HarnessProviderLaunch $provider $rootDir (Join-Path $runsDir ($AssignmentId + '__last_message.txt')) $Model -Ephemeral:$Ephemeral
 $executionRoot = $rootDir
 $launchIntentFailed = $false
 
@@ -61,7 +61,7 @@ try {
             Where-Object { $_.BaseName -like ($AssignmentId + "__*") } |
             Select-Object -First 1
         if ($null -ne $doneMatch) {
-            if($doneMatch.BaseName -ceq ($AssignmentId+'__pass')){Assert-AssignmentCompletionEvidence $rootDir $Agent $AssignmentId ([IO.File]::ReadAllText($doneMatch.FullName)) | Out-Null}
+            if ($doneMatch.BaseName -ceq ($AssignmentId + '__pass')) { Assert-AssignmentCompletionEvidence $rootDir $Agent $AssignmentId ([IO.File]::ReadAllText($doneMatch.FullName)) | Out-Null }
             Write-Output "assignment already completed: $($doneMatch.FullName)"
             exit 0
         }
@@ -182,8 +182,8 @@ Execution rules:
 "@
     Write-Utf8File -Path $promptFile -Content $prompt
 
-    $providerLaunch=New-HarnessProviderLaunch $provider $executionRoot $lastMessageFile $Model -Ephemeral:$Ephemeral
-    $providerVersion=Get-HarnessProviderVersion $providerLaunch
+    $providerLaunch = New-HarnessProviderLaunch $provider $executionRoot $lastMessageFile $Model -Ephemeral:$Ephemeral
+    $providerVersion = Get-HarnessProviderVersion $providerLaunch
     $mode = "execute"
     if ($PreflightOnly) {
         $mode = "preflight"
@@ -286,7 +286,7 @@ Execution rules:
         $finalResult = Get-MarkdownValue -Content $finalContent -Key "result"
         # A pass whose evidence no longer binds still has to be classified before failing (F-29);
         # an unclassified attempt is counted as an implementation failure.
-        if($finalResult -eq 'pass'){
+        if ($finalResult -eq 'pass') {
             try { Assert-AssignmentCompletionEvidence $rootDir $Agent $AssignmentId ([IO.File]::ReadAllText($finalAssignmentFile.FullName)) | Out-Null }
             catch { $completionError = $_ }
         }

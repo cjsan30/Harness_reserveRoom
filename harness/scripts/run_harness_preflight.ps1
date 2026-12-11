@@ -146,7 +146,7 @@ if ([string]::IsNullOrWhiteSpace($profilePath)) {
 } else {
     try {
         $profile = Get-ProjectProfile -RootDir $rootDir
-        $null=Get-HarnessConfiguredProvider $rootDir
+        $null = Get-HarnessConfiguredProvider $rootDir
         Get-HarnessExecutionPolicy $rootDir | Out-Null
     } catch {
         Add-Issue ("failed to parse project profile: " + $_.Exception.Message)
@@ -380,28 +380,17 @@ if ($issues.Count -eq 0) {
 
         foreach ($scriptName in @(
                 "audit_ci_matrix.ps1",
-                "audit_dev_environment.ps1",
                 "audit_generated_artifacts.ps1",
                 "audit_git_workflow.ps1",
                 "audit_git_remote_auth.ps1",
                 "audit_github_policy.ps1",
-                "audit_precommit_baseline.ps1",
                 "audit_porting_layout.ps1",
-                "audit_release_provenance.ps1",
-                "audit_security_baseline.ps1",
-                "audit_service_contract.ps1",
                 "bootstrap_initial_commit.ps1",
                 "run_git_gate.ps1",
                 "assert_git_action_allowed.ps1",
                 "authorize_branch_promotion.ps1",
                 "check_pr_status.ps1",
-                "install_dev_environment.ps1",
-                "install_precommit_baseline.ps1",
-                "install_security_baseline.ps1",
-                "install_service_contract.ps1",
-                "install_release_provenance_workflow.ps1",
                 "platform_engineering_common.ps1",
-                "security_quality_common.ps1",
                 "github_policy_common.ps1",
                 "github_pr_common.ps1",
                 "install_github_actions_workflow.ps1",
@@ -410,7 +399,6 @@ if ($issues.Count -eq 0) {
                 "merge_pr_if_allowed.ps1",
                 "open_pr_candidate.ps1",
                 "request_main_merge_approval.ps1",
-                "run_service_contract.ps1",
                 "set_main_merge_approval.ps1",
                 "install_git_hooks.ps1",
                 "dispatch_seed_plan.ps1",

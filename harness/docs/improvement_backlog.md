@@ -106,9 +106,17 @@ Intake 원본 파일의 내용을 지우거나 Git 이력을 정리하지는 않
 | 17 · P2 보고 | 큐·실행·실패 원인·다음 조치·검증·usage를 run ID로 연결한 공통 JSON/사람용 요약 제공. 실패/중단/unverified를 구분하고 credential이 노출되지 않음 |
 | 18 · P2 버전·전환 | engine version, 변경 이력, 설치 상태 검사와 migration 제공. 대상 프로젝트 사용자 설정을 보존하는 업데이트·되돌리기 fixture 검증. 기존 승인 무효화와 legacy lock 절차 포함 |
 
+## 리팩터링 후 기능 과제 (2026-12-09 등록)
+
+엔진 리팩터링(R4~R6, 동작 변경 없음)이 끝난 뒤 착수합니다. 보류 과제 16(검증 어댑터)과 일부 겹칩니다.
+
+| 번호 | 과제 | 배경과 완료 기준 |
+| --- | --- | --- |
+| 19 | 기능 단위 검증 요구와 점검 실패의 작업 전환 | 현재 seed 작업 검증·integration gate·final gate·점검 사이클이 모두 프로젝트 전체 검사를 돌려, 작업 단위 검증과 제품 점검이 겹칩니다. ① 작업마다 그 기능에 한정한 기능·통합·보안 테스트를 요구하고 실행 증거로 확인합니다. ② 점검 사이클 실패(작업 밖 원인: 직접 수정, 의존성·환경 변화, 합친 뒤 실패, 정기 점검)를 고칠 작업으로 바꾸고, 재시도·dev 반영은 seed 반복의 장치를 재사용합니다(현재 `generate_retry_prompt`·`dispatch_retry_prompt`·`run_retry_handoff`는 1회 실행만 함). fake provider fixture로 기능 검증 누락 거부, 점검 실패→작업→재시도→반영 경로를 검증합니다 |
+
 ## 두 번째 구현의 조사 지도
 
-- 잠금과 파일 저장: `scripts/harness_common.ps1`의 Acquire/Release/Update/Test-HarnessLockActive 및 Move-FileWithUpdatedContent.
+- 잠금과 파일 저장: `scripts/harness_lease.ps1`의 Acquire/Release/Update/Test-HarnessLockActive 및 `scripts/assignment_state.ps1`의 Move-FileWithUpdatedContent (2026-12 R2·R3 분할 전에는 `harness_common.ps1`).
 - 작업자와 복구: `scripts/invoke_assignment_codex.ps1`, `scripts/invoke_pending_assignment_codex.ps1`, `scripts/run_seed_handoff.ps1`, `scripts/get_seed_handoff_resume.ps1`을 시작점으로 실제 호출 관계 추적.
 - 테스트 확장: `scripts/test_harness_recovery.ps1`, `scripts/test_recovery_child.ps1`에서 fake worker가 살아 있는 동안 부모/host를 종료한 경우와 큐 중단을 검증했습니다. 실제 AI CLI 검증은 아닙니다.
 - 완료한 재현: 부모 강제 종료 + 살아 있는 worker, 큐 목적 파일 생성 직후 중단, journal 기록 직후 중단, 완료 기록 직전 중단, 동시에 복구하는 두 프로세스.

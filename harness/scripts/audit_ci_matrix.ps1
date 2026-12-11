@@ -22,7 +22,7 @@ if (-not (Test-Path -LiteralPath $path)) {
     $issues.Add("missing workflow: $WorkflowPath") | Out-Null
 } else {
     $text = Get-Content -Raw -LiteralPath $path
-    foreach ($pattern in @("strategy:", "matrix:", "actions/cache@v4", "name: Harness CI", "needs: harness-matrix", "Start service dependencies", "Stop service dependencies")) {
+    foreach ($pattern in @("strategy:", "matrix:", "actions/cache@v4", "name: Harness CI", "needs: harness-matrix")) {
         if ($text -notmatch [System.Text.RegularExpressions.Regex]::Escape($pattern)) {
             $issues.Add("workflow is missing expected CI matrix/cache marker: $pattern") | Out-Null
         }
@@ -39,8 +39,16 @@ if (-not (Test-Path -LiteralPath $path)) {
 }
 
 $status = $(if ($issues.Count -eq 0) { "pass" } else { "fail" })
-$issueLines = if ($issues.Count -eq 0) { "- none" } else { ($issues.ToArray() | ForEach-Object { "- " + $_ }) -join [Environment]::NewLine }
-$warningLines = if ($warnings.Count -eq 0) { "- none" } else { ($warnings.ToArray() | ForEach-Object { "- " + $_ }) -join [Environment]::NewLine }
+$issueLines = if ($issues.Count -eq 0) {
+    "- none"
+} else {
+    ($issues.ToArray() | ForEach-Object { "- " + $_ }) -join [Environment]::NewLine
+}
+$warningLines = if ($warnings.Count -eq 0) {
+    "- none"
+} else {
+    ($warnings.ToArray() | ForEach-Object { "- " + $_ }) -join [Environment]::NewLine
+}
 $report = @"
 # CI Matrix Audit
 

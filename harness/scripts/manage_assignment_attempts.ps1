@@ -22,10 +22,24 @@ $history = Read-HarnessFailureHistory $root $AssignmentId
 $report = [pscustomobject]@{
     status = $status
     grants = @(Read-HarnessAttemptGrants $root $AssignmentId)
-    attempts = @($history.attempts | ForEach-Object { [pscustomobject]@{ invocation_id = $_.invocation_id; classified_at = $_.classified_at; class = $_.class; kind = $_.kind; counts = $_.counts_toward_assignment_limit; signature = $_.signature; summary = $_.summary } })
+    attempts = @($history.attempts | ForEach-Object {
+        [pscustomobject]@{
+            invocation_id = $_.invocation_id
+            classified_at = $_.classified_at
+            class = $_.class
+            kind = $_.kind
+            counts = $_.counts_toward_assignment_limit
+            signature = $_.signature
+            summary = $_.summary
+        }
+    })
 }
 if ($Json) { $report | ConvertTo-Json -Depth 8; exit 0 }
-$limitText = if ($null -eq $status.limit) { 'no limit' } else { "$($status.counted) of $($status.limit) counted (policy $($status.policy_limit) + granted $($status.granted_extra))" }
+$limitText = if ($null -eq $status.limit) {
+    'no limit'
+} else {
+    "$($status.counted) of $($status.limit) counted (policy $($status.policy_limit) + granted $($status.granted_extra))"
+}
 Write-Output "assignment: $AssignmentId"
 Write-Output "invocations: $($status.invocations) (not counted: $($status.not_counted))"
 Write-Output "attempt limit: $limitText"

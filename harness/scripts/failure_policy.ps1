@@ -2,9 +2,9 @@
 # counts toward max_attempts_per_assignment and whether the dispatcher may retry.
 # Every launched invocation still counts toward the global invocation, token and
 # time budgets; classification never refunds or deletes a usage record.
-$script:HarnessFailureClasses = @('implementation','environment','permission','provider','needs_input')
-$script:HarnessProviderFailureKinds = @('usage_limit','auth','rate_limit','overloaded','unknown')
-$script:HarnessKnownErrorSources = @('validation','worker','provider')
+$script:HarnessFailureClasses = @('implementation', 'environment', 'permission', 'provider', 'needs_input')
+$script:HarnessProviderFailureKinds = @('usage_limit', 'auth', 'rate_limit', 'overloaded', 'unknown')
+$script:HarnessKnownErrorSources = @('validation', 'worker', 'provider')
 # A timed-out worker that printed nothing for this long was waiting on a hung
 # command (for example a test waiting for Docker), not working on the task.
 $script:HarnessIdleTimeoutSeconds = 300
@@ -21,7 +21,7 @@ function Get-HarnessAttemptGrantDirectory([string]$RootDir) {
 function Assert-HarnessKnownErrorEntry($Entry, [string]$Source) {
     if ($null -eq $Entry -or $Entry.id -isnot [string] -or $Entry.id -cnotmatch '^[a-z0-9][a-z0-9-]{1,63}$') { throw "invalid known error id in $Source" }
     foreach ($field in $Entry.PSObject.Properties.Name) {
-        if ($field -cnotin @('id','class','kind','sources','match_any','repair','note')) { throw "unknown known error field '$field' in $Source" }
+        if ($field -cnotin @('id', 'class', 'kind', 'sources', 'match_any', 'repair', 'note')) { throw "unknown known error field '$field' in $Source" }
     }
     if ($Entry.class -cnotin $script:HarnessFailureClasses -or $Entry.class -ceq 'implementation') { throw "invalid known error class for $($Entry.id) in $Source" }
     if ($Entry.class -ceq 'provider' -and $Entry.kind -cnotin $script:HarnessProviderFailureKinds) { throw "provider known error $($Entry.id) needs a valid kind in $Source" }
@@ -35,12 +35,22 @@ function Assert-HarnessKnownErrorEntry($Entry, [string]$Source) {
 function Get-HarnessKnownErrorCatalog([string]$RootDir) {
     $entries = [ordered]@{}
     $files = @(
-        @{ Path = (Join-Path (Get-HarnessEngineRoot $RootDir) 'configs/known_errors.json'); Label = 'engine known_errors.json' },
-        @{ Path = (Resolve-HarnessEnginePath $RootDir 'harness/project/configs/known_errors.json' 'project known errors'); Label = 'project known_errors.json' }
+        @{
+            Path = (Join-Path (Get-HarnessEngineRoot $RootDir) 'configs/known_errors.json')
+            Label = 'engine known_errors.json'
+        },
+        @{
+            Path = (Resolve-HarnessEnginePath $RootDir 'harness/project/configs/known_errors.json' 'project known errors')
+            Label = 'project known_errors.json'
+        }
     )
     foreach ($file in $files) {
         if (-not (Test-Path -LiteralPath $file.Path)) { continue }
-        try { $catalog = [IO.File]::ReadAllText($file.Path) | ConvertFrom-Json } catch { throw "invalid JSON in $($file.Label)" }
+        try {
+            $catalog = [IO.File]::ReadAllText($file.Path) | ConvertFrom-Json
+        } catch {
+            throw "invalid JSON in $($file.Label)"
+        }
         if ($catalog.version -ne 1 -or $null -eq $catalog.entries) { throw "unsupported $($file.Label)" }
         foreach ($entry in @($catalog.entries)) {
             Assert-HarnessKnownErrorEntry $entry $file.Label
@@ -126,7 +136,9 @@ function Get-HarnessAttemptFacts([string]$RootDir, $WorkerRecord, [string]$LogPa
             # Text in an error result comes from the provider, not from the worker's tools.
             if ($event.is_error -is [bool] -and $event.is_error) {
                 if ($event.result -is [string]) { $providerMessages.Add($event.result) | Out-Null }
-                foreach ($item in @($event.errors)) { if ($item -is [string]) { $providerMessages.Add($item) | Out-Null } }
+                foreach ($item in @($event.errors)) {
+                    if ($item -is [string]) { $providerMessages.Add($item) | Out-Null }
+                }
             }
             foreach ($denial in @($event.permission_denials)) {
                 if ($null -eq $denial) { continue }
@@ -218,8 +230,11 @@ function Get-HarnessAttemptClassification($Catalog, $Facts) {
     }
     # A provider failure after a passing validation is not a code failure either (F-29).
     $validationPassed = ($Facts.validation_ran -and $Facts.validation_status -ceq 'pass')
-    if ($Facts.provider_error_kind -cin @('process_exit','provider_error','provider_protocol') -and (-not $Facts.validation_ran -or $validationPassed)) {
-        $detail = @($Facts.provider_messages | ForEach-Object { $text = Protect-HarnessSecretText $_; if ($text.Length -gt 200) { $text.Substring(0, 200) } else { $text } } | Select-Object -First 3)
+    if ($Facts.provider_error_kind -cin @('process_exit', 'provider_error', 'provider_protocol') -and (-not $Facts.validation_ran -or $validationPassed)) {
+        $detail = @($Facts.provider_messages | ForEach-Object {
+            $text = Protect-HarnessSecretText $_
+            if ($text.Length -gt 200) { $text.Substring(0, 200) } else { $text }
+        } | Select-Object -First 3)
         $when = if ($validationPassed) { 'after validation passed' } else { 'before any validation' }
         return New-HarnessFailureClassification 'provider' 'unknown' ("provider run failed ({0}) {1}" -f $Facts.provider_error_kind, $when) $null $null $detail
     }
@@ -240,8 +255,14 @@ function Get-HarnessAttemptClassification($Catalog, $Facts) {
 function Read-HarnessFailureHistory([string]$RootDir, [string]$AssignmentId) {
     $id = Assert-SafePathToken $AssignmentId 'assignment id'
     $path = Join-Path (Get-HarnessFailureStateDirectory $RootDir) ($id + '.json')
-    if (-not (Test-Path -LiteralPath $path)) { return [pscustomobject]@{ version = 1; assignment_id = $AssignmentId; attempts = @() } }
-    try { $history = [IO.File]::ReadAllText($path) | ConvertFrom-Json } catch { throw 'invalid failure history JSON; execution refused' }
+    if (-not (Test-Path -LiteralPath $path)) {
+        return [pscustomobject]@{ version = 1; assignment_id = $AssignmentId; attempts = @() }
+    }
+    try {
+        $history = [IO.File]::ReadAllText($path) | ConvertFrom-Json
+    } catch {
+        throw 'invalid failure history JSON; execution refused'
+    }
     if ($history.version -ne 1 -or $history.assignment_id -cne $AssignmentId -or
         -not [string]::Equals([IO.Path]::GetFullPath($RootDir), $history.root, (Get-HarnessPathComparison))) { throw 'invalid failure history; execution refused' }
     foreach ($attempt in @($history.attempts)) {
@@ -255,15 +276,25 @@ function Save-HarnessAttemptClassification([string]$RootDir, $WorkerRecord, $Cla
     $history = Read-HarnessFailureHistory $RootDir $WorkerRecord.assignment_id
     $attempts = @($history.attempts | Where-Object { $_.invocation_id -cne $WorkerRecord.invocation_id })
     $entry = [pscustomobject]@{
-        invocation_id = $WorkerRecord.invocation_id; owner = $WorkerRecord.owner; classified_at = [DateTime]::UtcNow.ToString('o')
-        class = $Classification.class; kind = $Classification.kind; catalog_id = $Classification.catalog_id; repair = $Classification.repair
+        invocation_id = $WorkerRecord.invocation_id
+        owner = $WorkerRecord.owner
+        classified_at = [DateTime]::UtcNow.ToString('o')
+        class = $Classification.class
+        kind = $Classification.kind
+        catalog_id = $Classification.catalog_id
+        repair = $Classification.repair
         counts_toward_assignment_limit = $Classification.counts_toward_assignment_limit
         signature = $Classification.signature; signature_lines = @($Classification.signature_lines)
         summary = $Classification.summary; details = @($Classification.details)
         excerpt = @($(if ($null -ne $Classification.PSObject.Properties['excerpt']) { $Classification.excerpt } else { @() }))
         worker_note = @($(if ($null -ne $Classification.PSObject.Properties['worker_note']) { $Classification.worker_note } else { @() }))
     }
-    $saved = [pscustomobject]@{ version = 1; root = [IO.Path]::GetFullPath($RootDir); assignment_id = $WorkerRecord.assignment_id; attempts = @($attempts + $entry) }
+    $saved = [pscustomobject]@{
+        version = 1
+        root = [IO.Path]::GetFullPath($RootDir)
+        assignment_id = $WorkerRecord.assignment_id
+        attempts = @($attempts + $entry)
+    }
     $path = Join-Path (Get-HarnessFailureStateDirectory $RootDir) ((Assert-SafePathToken $WorkerRecord.assignment_id 'assignment id') + '.json')
     Write-Utf8File $path ($saved | ConvertTo-Json -Depth 8)
     $null = Write-HarnessFailureMemo $RootDir $WorkerRecord.assignment_id
@@ -290,7 +321,11 @@ function Read-HarnessAttemptGrants([string]$RootDir, [string]$AssignmentId) {
     $id = Assert-SafePathToken $AssignmentId 'assignment id'
     $path = Join-Path (Get-HarnessAttemptGrantDirectory $RootDir) ($id + '.json')
     if (-not (Test-Path -LiteralPath $path)) { return @() }
-    try { $saved = [IO.File]::ReadAllText($path) | ConvertFrom-Json } catch { throw 'invalid attempt grant JSON; execution refused' }
+    try {
+        $saved = [IO.File]::ReadAllText($path) | ConvertFrom-Json
+    } catch {
+        throw 'invalid attempt grant JSON; execution refused'
+    }
     if ($saved.version -ne 1 -or $saved.assignment_id -cne $AssignmentId -or
         -not [string]::Equals([IO.Path]::GetFullPath($RootDir), $saved.root, (Get-HarnessPathComparison))) { throw 'invalid attempt grant file; execution refused' }
     foreach ($grant in @($saved.grants)) {
@@ -309,8 +344,20 @@ function Add-HarnessAttemptGrant([string]$RootDir, [string]$AssignmentId, [int]$
     try {
         $grants = @(Read-HarnessAttemptGrants $RootDir $AssignmentId)
         $status = Get-HarnessAssignmentAttemptStatus $RootDir $AssignmentId
-        $grant = [pscustomobject]@{ extra = $Extra; reason = $Reason; source = $Source; granted_at = [DateTime]::UtcNow.ToString('o'); counted_at_grant = $status.counted; limit_before = $status.limit }
-        $saved = [pscustomobject]@{ version = 1; root = [IO.Path]::GetFullPath($RootDir); assignment_id = $AssignmentId; grants = @($grants + $grant) }
+        $grant = [pscustomobject]@{
+            extra = $Extra
+            reason = $Reason
+            source = $Source
+            granted_at = [DateTime]::UtcNow.ToString('o')
+            counted_at_grant = $status.counted
+            limit_before = $status.limit
+        }
+        $saved = [pscustomobject]@{
+            version = 1
+            root = [IO.Path]::GetFullPath($RootDir)
+            assignment_id = $AssignmentId
+            grants = @($grants + $grant)
+        }
         Write-Utf8File (Join-Path (Get-HarnessAttemptGrantDirectory $RootDir) ((Assert-SafePathToken $AssignmentId 'assignment id') + '.json')) ($saved | ConvertTo-Json -Depth 6)
     } finally { Release-HarnessLock $lease }
     return Get-HarnessAssignmentAttemptStatus $RootDir $AssignmentId
@@ -321,7 +368,9 @@ function Get-HarnessAssignmentAttemptStatus([string]$RootDir, [string]$Assignmen
     if ($null -eq $Policy) { $Policy = Get-HarnessExecutionPolicy $RootDir }
     $history = Read-HarnessFailureHistory $RootDir $AssignmentId
     $notCounted = @{}
-    foreach ($attempt in @($history.attempts)) { if (-not $attempt.counts_toward_assignment_limit) { $notCounted[$attempt.invocation_id] = $attempt.class } }
+    foreach ($attempt in @($history.attempts)) {
+        if (-not $attempt.counts_toward_assignment_limit) { $notCounted[$attempt.invocation_id] = $attempt.class }
+    }
     $invocations = @($Records | Where-Object { $_.assignment_id -ceq $AssignmentId })
     # An invocation without a classification (in flight, crashed, or recorded by an
     # older engine) counts as an implementation attempt.
@@ -344,19 +393,34 @@ function Get-HarnessFailureDecision($Classification, $History) {
         'implementation' {
             $previous = @($History.attempts | Where-Object { $_.class -ceq 'implementation' -and $_.invocation_id -cne $Classification.invocation_id } | Select-Object -Last 1)
             if ($previous.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace($Classification.signature) -and $previous[0].signature -ceq $Classification.signature) {
-                return [pscustomobject]@{ action = 'stop_repeated'; reason = "the same failure repeated (signature $($Classification.signature)); retrying again would likely waste usage" }
+                return [pscustomobject]@{
+                    action = 'stop_repeated'
+                    reason = "the same failure repeated (signature $($Classification.signature)); retrying again would likely waste usage"
+                }
             }
             return [pscustomobject]@{ action = 'retry'; reason = $Classification.summary }
         }
         'provider' {
-            if ($Classification.kind -cin @('rate_limit','overloaded')) { return [pscustomobject]@{ action = 'provider_retry'; reason = $Classification.summary } }
+            if ($Classification.kind -cin @('rate_limit', 'overloaded')) { return [pscustomobject]@{ action = 'provider_retry'; reason = $Classification.summary } }
             if ($Classification.kind -ceq 'usage_limit') { return [pscustomobject]@{ action = 'stop_budget'; reason = 'provider usage limit reached: ' + $Classification.summary } }
-            return [pscustomobject]@{ action = 'stop_needs_operator'; reason = 'provider problem: ' + $Classification.summary }
+            return [pscustomobject]@{
+                action = 'stop_needs_operator'
+                reason = 'provider problem: ' + $Classification.summary
+            }
         }
         'environment' {
             # Only a repair the operator declared in the profile is run; otherwise stop.
-            if (-not [string]::IsNullOrWhiteSpace($Classification.repair)) { return [pscustomobject]@{ action = 'repair'; reason = $Classification.summary; repair = $Classification.repair } }
-            return [pscustomobject]@{ action = 'stop_needs_operator'; reason = 'environment problem: ' + $Classification.summary }
+            if (-not [string]::IsNullOrWhiteSpace($Classification.repair)) {
+                return [pscustomobject]@{
+                    action = 'repair'
+                    reason = $Classification.summary
+                    repair = $Classification.repair
+                }
+            }
+            return [pscustomobject]@{
+                action = 'stop_needs_operator'
+                reason = 'environment problem: ' + $Classification.summary
+            }
         }
         default { return [pscustomobject]@{ action = 'stop_needs_operator'; reason = ("{0} problem: {1}" -f $Classification.class, $Classification.summary) } }
     }
@@ -385,7 +449,10 @@ function Get-HarnessWorkerFailureNote([AllowEmptyString()][string]$Text) {
             if (-not $line) { break }
             $note.Add($line) | Out-Null
         }
-        return @($note | Select-Object -First 5 | ForEach-Object { $value = Protect-HarnessSecretText $_; if ($value.Length -gt 200) { $value.Substring(0, 200) } else { $value } })
+        return @($note | Select-Object -First 5 | ForEach-Object {
+            $value = Protect-HarnessSecretText $_
+            if ($value.Length -gt 200) { $value.Substring(0, 200) } else { $value }
+        })
     }
     return @()
 }
@@ -425,7 +492,11 @@ function Write-HarnessFailureMemo([string]$RootDir, [string]$AssignmentId) {
         $counted = if ($a.counts_toward_assignment_limit) { 'counted' } else { 'not counted' }
         $repeats = 1
         while ($i -gt 0 -and $a.signature -and $attempts[$i - 1].signature -ceq $a.signature) { $repeats++; $i-- }
-        $label = if ($repeats -gt 1) { "attempts $($i + 1)-$number ($repeats times, same error)" } else { "attempt $number" }
+        $label = if ($repeats -gt 1) {
+            "attempts $($i + 1)-$number ($repeats times, same error)"
+        } else {
+            "attempt $number"
+        }
         if ($detailed -ge 2) { $older.Add("- ${label}: $($a.class)/$($a.kind), $counted") | Out-Null; continue }
         $detailed++
         $lines = New-Object 'System.Collections.Generic.List[string]'

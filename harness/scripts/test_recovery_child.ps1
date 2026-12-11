@@ -20,7 +20,11 @@ switch ($Mode) {
     }
     'Repair' {
         if ($StopPath) { while (-not (Test-Path -LiteralPath $StopPath)) { Start-Sleep -Milliseconds 20 } }
-        try { $lease = Enter-AssignmentQueue $RootDir 'tester'; Release-HarnessLock $lease; Write-Utf8File $SignalPath 'repaired' }
+        try {
+            $lease = Enter-AssignmentQueue $RootDir 'tester'
+            Release-HarnessLock $lease
+            Write-Utf8File $SignalPath 'repaired'
+        }
         catch { Write-Utf8File $SignalPath 'blocked'; exit 2 }
     }
     'FakeWorker' {

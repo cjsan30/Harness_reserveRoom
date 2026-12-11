@@ -15,8 +15,11 @@ Ensure-HarnessDirectory $testRoot
 $results = New-Object 'System.Collections.Generic.List[object]'
 function Assert-True($Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
 function Test-Case([string]$Name, [scriptblock]$Body) {
-    try { & $Body; $results.Add(@{name=$Name; passed=$true}); Write-Output "PASS $Name" }
-    catch { $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message}); Write-Output "FAIL $Name : $($_.Exception.Message)" }
+    try { & $Body; $results.Add(@{ name = $Name; passed = $true }); Write-Output "PASS $Name" }
+    catch {
+        $results.Add(@{ name = $Name; passed = $false; error = $_.Exception.Message })
+        Write-Output "FAIL $Name : $($_.Exception.Message)"
+    }
 }
 function New-AdapterFixture([string]$Name, [switch]$GradleWrapper, [string]$ExistingGitignore = '') {
     $root = Join-Path $testRoot $Name
