@@ -50,6 +50,6 @@ Write-Output "invocations: $($status.invocations) (not counted: $($status.not_co
 Write-Output "attempt limit: $limitText"
 Write-Output "uncounted attempt limit: $uncountedText"
 foreach ($attempt in $report.attempts) {
-    Write-Output ("- {0} {1}/{2} counts={3}: {4}" -f $attempt.classified_at, $attempt.class, $attempt.kind, ([string]$attempt.counts).ToLowerInvariant(), $attempt.summary)
+    Write-Output ("- {0} {1}/{2} counts={3}: {4}" -f (Format-HarnessTimestamp $attempt.classified_at), $attempt.class, $attempt.kind, ([string]$attempt.counts).ToLowerInvariant(), $attempt.summary)
 }
 if ($Grant -ne 0) { Write-Output "granted $Grant extra attempt(s); continue with resume" }

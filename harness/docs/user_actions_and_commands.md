@@ -44,6 +44,7 @@ Existing invocation command names remain available, including `invoke_assignment
 Configure the target's Claude permissions for the required validation/completion shell commands; the adapter does not grant unrestricted Bash or bypass permissions.
 `-Ephemeral` disables Claude session persistence, not Harness audit records. See [Claude setup and limits](claude_adapter.md).
 Inspect provider/result/usage fields with `scripts/harness.ps1 usage -Json`.
+After fixing the cause of wasted runs, `scripts/harness.ps1 usage -ResetBudget -Reason "<why>"` stops earlier invocations counting toward run-wide limits; records and per-assignment attempts are unchanged. See [execution usage](execution_usage.md).
 Never delete provider metadata or reservations to bypass a failed/unconfirmed run.
 See [contract, migration and result meaning](provider_contract.md).
 Run `scripts/test_provider_contract.ps1` and `scripts/test_provider_claude.ps1` for categorized isolated regressions without paid calls.

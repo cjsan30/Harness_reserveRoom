@@ -6,7 +6,7 @@ function Get-HarnessCliRequest([object[]]$Tokens) {
     $schemas = @{
         help = @()
         init = @('ProjectName', 'Requirements', 'RequirementsFile', 'Language', 'Runtime', 'Framework', 'Ide', 'ApplicationType', 'Force', 'ListPresets', 'RunPreflight', 'IntakeFile', 'CreateTemplate', 'ReviewOnly', 'RunSeedDryRun', 'SkipSeedPlan', 'AllowDeferredClarifications')
-        doctor = @(); status = @(); usage = @(); test = @('SyntaxOnly')
+        doctor = @(); status = @(); usage = @('ResetBudget', 'Reason'); test = @('SyntaxOnly')
         attempts = @('AssignmentId', 'Grant', 'Reason'); env = @('Repair')
         notify = @('Telegram', 'Discord', 'OnStop', 'OnBudget', 'OnCompletion', 'QuietHours', 'QuietStart', 'QuietEnd', 'ReminderMinutes', 'ReminderCount', 'WaitHours', 'Test', 'Check')
         dashboard = @('Port', 'RefreshSeconds', 'PythonExecutable', 'NoOpen', 'Snapshot')
@@ -14,7 +14,7 @@ function Get-HarnessCliRequest([object[]]$Tokens) {
         resume = @('PlanFile', 'StaleAfterSeconds', 'Execute', 'Model', 'MaxWorkerAttempts', 'DryRun', 'PreflightOnly', 'Ephemeral', 'StopOnWorkerFailure', 'SkipAutoAdvanceGit')
     }
     if (-not $schemas.ContainsKey($command)) { throw 'unknown command; use help' }
-    $switches = @('Test', 'Check', 'Repair', 'Json', 'Preview', 'Force', 'ListPresets', 'RunPreflight', 'CreateTemplate', 'ReviewOnly', 'RunSeedDryRun', 'SkipSeedPlan', 'AllowDeferredClarifications', 'SyntaxOnly', 'Execute', 'DryRun', 'PreflightOnly', 'Ephemeral', 'StopOnWorkerFailure', 'SkipAutoAdvanceGit', 'NoOpen', 'Snapshot')
+    $switches = @('Test', 'Check', 'Repair', 'ResetBudget', 'Json', 'Preview', 'Force', 'ListPresets', 'RunPreflight', 'CreateTemplate', 'ReviewOnly', 'RunSeedDryRun', 'SkipSeedPlan', 'AllowDeferredClarifications', 'SyntaxOnly', 'Execute', 'DryRun', 'PreflightOnly', 'Ephemeral', 'StopOnWorkerFailure', 'SkipAutoAdvanceGit', 'NoOpen', 'Snapshot')
     $allowed = @('Root', 'Json', 'Preview') + $schemas[$command]; $options = @{}
     for ($i = $offset; $i -lt $Tokens.Count; $i++) {
         $token = [string]$Tokens[$i]
@@ -42,6 +42,10 @@ function Get-HarnessCliRequest([object[]]$Tokens) {
             $options.Grant = $value
             if (-not $options.ContainsKey('Reason')) { throw 'attempts -Grant requires -Reason' }
         } elseif ($options.ContainsKey('Reason')) { throw '-Reason is only used with -Grant' }
+    }
+    if ($command -eq 'usage') {
+        if ($options.ResetBudget -and -not $options.ContainsKey('Reason')) { throw 'usage -ResetBudget requires -Reason' }
+        if (-not $options.ResetBudget -and $options.ContainsKey('Reason')) { throw '-Reason is only used with -ResetBudget' }
     }
     if ($command -eq 'notify') {
         foreach ($key in @('Telegram', 'Discord', 'OnStop', 'OnBudget', 'OnCompletion', 'QuietHours')) {
@@ -192,7 +196,8 @@ Nested layout: use harness/scripts/harness.ps1 from the target repository.
   run      Run seed handoff (live by default): -PlanFile <file>
   resume   Report seed recovery state: -PlanFile <file>; -Execute runs recovery
   status   Refresh project status (query success does not mean project success)
-  usage    Read recorded execution usage
+  usage    Read recorded execution usage; -ResetBudget -Reason <text> stops earlier
+           invocations counting toward run-wide limits (records are kept)
   env      Check the profile's declared tools before a paid run; -Repair runs declared repairs
   notify   Show or change notification settings (local, no secrets): -Telegram/-Discord on|off
            -OnStop/-OnBudget/-OnCompletion on|off -QuietHours on|off -QuietStart/-QuietEnd HH:mm

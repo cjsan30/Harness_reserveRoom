@@ -85,6 +85,7 @@ function Test-HarnessGeneratedPath {
             "^harness/state/usage/",
             "^harness/state/validation/",
             "^harness/state/attempt_grants/",
+            "^harness/state/usage_resets/",
             "^harness/assignments/[^/]+/(inbox|in_progress|done)/"
         )) {
         if ($normalized -match $pattern) {
@@ -177,6 +178,7 @@ if (-not (Test-Path -LiteralPath $gitIgnorePath)) {
             "harness/state/worktrees/",
             "harness/state/failures/",
             "harness/state/attempt_grants/",
+            "harness/state/usage_resets/",
             "harness/assignments/*/inbox/*.md"
         )) {
         if ($gitIgnore -notmatch [Regex]::Escape($requiredEntry)) {

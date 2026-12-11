@@ -26,6 +26,7 @@ state/git_workflow/
 state/notifications/
 state/failures/
 state/attempt_grants/
+state/usage_resets/
 assignments/*/inbox/*.md
 assignments/*/in_progress/*.md
 assignments/*/done/*.md
@@ -58,6 +59,7 @@ harness/state/git_workflow/
 harness/state/notifications/
 harness/state/failures/
 harness/state/attempt_grants/
+harness/state/usage_resets/
 harness/assignments/*/inbox/*.md
 harness/assignments/*/in_progress/*.md
 harness/assignments/*/done/*.md

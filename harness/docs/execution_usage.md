@@ -130,6 +130,20 @@ pwsh -NoProfile -File scripts/harness.ps1 attempts -AssignmentId <id> -Grant 1 -
 - `-Grant`는 1~10, `-Reason`은 필수입니다. 한 번도 실행되지 않은 assignment에는 승인할 수 없습니다(오타 방지).
 - 한도 메시지는 어떤 한도에 몇 회/얼마를 썼는지 보여줍니다. 예: `execution budget reached: max_invocations (12 of 12 invocations used)`. dispatcher는 이 거부를 worker 실패로 처리하지 않고 `budget` 멈춤으로 보고합니다.
 
+### 실행 한도 초기화 (2026-12-11)
+
+엔진 버그처럼 운영자가 원인을 고친 실패로 전체 한도(`max_invocations`, `max_total_tokens`, `max_total_duration_seconds`)가 줄었을 때, 기록을 지우지 않고 다시 셀 수 있습니다.
+
+```powershell
+pwsh -NoProfile -File scripts/harness.ps1 usage
+pwsh -NoProfile -File scripts/harness.ps1 usage -ResetBudget -Reason "엔진 버그 F-24/F-28/F-30로 쓴 실행을 한도에서 제외"
+```
+
+- 초기화는 그 시점까지 끝난 실행의 ID 목록을 `harness/state/usage_resets/resets.json`에 남깁니다. 이 실행들은 전체 한도 계산에서만 빠지고, `state/usage/` 기록과 토큰·시간 합계, 작업당 시도 계산은 그대로입니다.
+- 예약 중(`reserved`)인 실행이 있으면 거부합니다. 아직 돌고 있거나 결과가 확인되지 않은 실행을 한도에서 빼지 않기 위해서입니다(fail closed). 뺄 실행이 없거나 `-Reason`이 없어도 거부합니다.
+- `usage`는 전체 합계(`totals`)와 한도 계산 합계(`budget_totals`), 초기화 이력(`resets`)을 함께 보여 줍니다. 현황판도 한도 경고에 한도 계산 합계를 씁니다.
+- 초기화 파일이 손상되면 실행을 거부합니다.
+
 ## 조회와 복구
 
 독립 배치에서는 프로젝트 루트에서 실행합니다. 이식 배치에서는 명령의 `scripts/` 앞에 `harness/`를 붙입니다.

@@ -27,6 +27,7 @@ harness/state/git_workflow/
 harness/state/notifications/
 harness/state/failures/
 harness/state/attempt_grants/
+harness/state/usage_resets/
 .env
 .env.*
 !.env.example

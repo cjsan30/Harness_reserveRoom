@@ -152,5 +152,5 @@ if ($null -ne $checkReport) {
     foreach ($entry in $checkReport.recent) {
         Write-Output ("  recent log: {0} {1} {2} {3}" -f $entry.time, $entry.channel, $entry.status, $entry.detail)
     }
-    if ($null -ne $checkReport.last_status_decision) { Write-Output ("  last status notification: {0} - {1} ({2})" -f $checkReport.last_status_decision.decision, $checkReport.last_status_decision.reason, $checkReport.last_status_decision.decided_at) }
+    if ($null -ne $checkReport.last_status_decision) { Write-Output ("  last status notification: {0} - {1} ({2})" -f $checkReport.last_status_decision.decision, $checkReport.last_status_decision.reason, (Format-HarnessTimestamp $checkReport.last_status_decision.decided_at)) }
 }

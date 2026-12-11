@@ -232,6 +232,8 @@ try {
         foreach ($file in @(Get-DashboardFiles $usageDirectory '*.json')) { $null = Read-DashboardFile $file.FullName }
         $records = @(Read-HarnessUsageRecords $Root)
         $totals = Get-HarnessUsageTotals $records
+        # Run-wide limits count only invocations after budget resets.
+        $budgetTotals = Get-HarnessUsageTotals @(Get-HarnessUsageBudgetRecords $Root $records)
         $inputTokens = [decimal]0; $outputTokens = [decimal]0
         $rows = @(foreach ($record in $records) {
             if ($record.status -ceq 'completed' -and $record.usage.status -ceq 'known') {
@@ -259,6 +261,7 @@ try {
             status = 'ok'
             scope = 'all_retained_project_invocations'
             totals = $totals
+            budget_totals = $budgetTotals
             input_tokens = $inputTokens
             output_tokens = $outputTokens
             policy = $policy
@@ -276,7 +279,7 @@ try {
         if ($totals.unknown_usage_count -gt 0) { Add-DashboardAlert 'usage_unknown' '미확정 사용량이 합계에서 제외되어 있습니다.' '토큰 합계는 확인된 사용량입니다. 미확정 호출의 완료 기록을 확인하세요.' }
         if ($null -ne $policy) {
             foreach ($pair in @(@('max_invocations', 'invocation_count'), @('max_concurrent_workers', 'reserved_count'), @('max_total_tokens', 'known_total_tokens'), @('max_total_duration_seconds', 'completed_duration_seconds'))) {
-                if ($null -ne $policy.($pair[0]) -and $totals.($pair[1]) -ge $policy.($pair[0])) { Add-DashboardAlert 'launch_limit' ('다음 실행 한도 도달: ' + $pair[0]) '정책과 사용량을 확인하세요. 실행 중인 worker를 중단하는 한도는 아닙니다.' }
+                if ($null -ne $policy.($pair[0]) -and $budgetTotals.($pair[1]) -ge $policy.($pair[0])) { Add-DashboardAlert 'launch_limit' ('다음 실행 한도 도달: ' + $pair[0]) '정책과 사용량을 확인하세요. 실행 중인 worker를 중단하는 한도는 아닙니다.' }
             }
             if (($null -ne $policy.max_total_tokens -and $totals.unknown_usage_count -gt 0) -or ($null -ne $policy.max_total_duration_seconds -and $totals.reserved_count -gt 0)) { Add-DashboardAlert 'launch_unknown' '미확정 사용량 때문에 다음 실행이 차단될 수 있습니다.' '예약과 완료 기록을 확인하세요.' }
         }

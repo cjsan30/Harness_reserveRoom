@@ -134,6 +134,70 @@ Test-Case 'usage command exposes structured report without provider billing assu
         Assert-True ($report.totals.invocation_count -eq 1 -and $report.invocations[0].billing_mode -eq 'subscription' -and $null -eq $report.invocations[0].actual_cost_usd) 'invalid report'
     } finally { $env:CODEX_HARNESS_ROOT = $previous }
 }
+Test-Case 'budget reset frees run-wide limits but keeps records and assignment attempts' {
+    $root = New-Fixture @{ max_invocations = 2; max_attempts_per_assignment = 1 }
+    foreach ($id in @('first', 'second')) {
+        $record = New-Record $id; New-HarnessUsageReservation $root $record
+        Complete-HarnessUsageReservation $root $record (Write-UsageLog $root) 0 1
+    }
+    Assert-Rejected { New-HarnessUsageReservation $root (New-Record 'third') }
+    $reset = Add-HarnessUsageBudgetReset $root 'engine bugs used the budget'
+    Assert-True (@($reset.excluded_invocation_ids).Count -eq 2 -and $reset.invocations_before -eq 2) 'reset did not record the counted invocations'
+    Assert-True (@(Read-HarnessUsageRecords $root).Count -eq 2) 'reset removed ledger records'
+    # The assignment limit still sees the full ledger.
+    Assert-Rejected { New-HarnessUsageReservation $root (New-Record 'first') }
+    New-HarnessUsageReservation $root (New-Record 'third')
+    New-HarnessUsageReservation $root (New-Record 'fourth')
+    Assert-Rejected { New-HarnessUsageReservation $root (New-Record 'fifth') }
+}
+Test-Case 'budget reset applies to token totals too' {
+    $root = New-Fixture @{ max_total_tokens = 100 }; $record = New-Record; New-HarnessUsageReservation $root $record
+    Complete-HarnessUsageReservation $root $record (Write-UsageLog $root) 0 1
+    Assert-Rejected { New-HarnessUsageReservation $root (New-Record 'second') }
+    $null = Add-HarnessUsageBudgetReset $root 'new phase'
+    New-HarnessUsageReservation $root (New-Record 'second')
+}
+Test-Case 'budget reset fails closed on reservations, missing reason, nothing to reset and corrupt file' {
+    $root = New-Fixture
+    Assert-Rejected { Add-HarnessUsageBudgetReset $root 'nothing yet' }
+    $record = New-Record; New-HarnessUsageReservation $root $record
+    Assert-Rejected { Add-HarnessUsageBudgetReset $root 'worker still reserved' }
+    Complete-HarnessUsageReservation $root $record (Write-UsageLog $root) 0 1
+    Assert-Rejected { Add-HarnessUsageBudgetReset $root '  ' }
+    $null = Add-HarnessUsageBudgetReset $root 'first reset'
+    Assert-Rejected { Add-HarnessUsageBudgetReset $root 'second reset with nothing new' }
+    Write-Utf8File (Get-HarnessUsageResetPath $root) '{broken'
+    Assert-Rejected { New-HarnessUsageReservation $root (New-Record 'second') }
+}
+Test-Case 'usage command resets the budget and reports both totals' {
+    $root = New-Fixture @{ max_invocations = 1 }; $record = New-Record; New-HarnessUsageReservation $root $record
+    Complete-HarnessUsageReservation $root $record (Write-UsageLog $root) 0 1
+    $previous = $env:CODEX_HARNESS_ROOT
+    try {
+        $env:CODEX_HARNESS_ROOT = $root
+        $script = Join-Path $PSScriptRoot 'get_execution_usage.ps1'
+        $denied = Invoke-HarnessPowerShellFile $script @('-Reason', 'no switch') -AllowFailure
+        Assert-True (-not $denied.Success) 'reason without -ResetBudget was accepted'
+        $r = Invoke-HarnessPowerShellFile $script @('-ResetBudget', '-Reason', 'restart after engine fixes') -AllowFailure
+        Assert-True ($r.Success -and $r.Output -match 'budget reset recorded: 1 invocation' -and $r.Output -match 'invocation limit: 0 of 1 used') $r.Output
+        $j = Invoke-HarnessPowerShellFile $script @('-Json') -AllowFailure
+        $report = $j.Output | ConvertFrom-Json
+        Assert-True ($report.totals.invocation_count -eq 1 -and $report.budget_totals.invocation_count -eq 0 -and @($report.resets).Count -eq 1) 'report totals are wrong'
+    } finally { $env:CODEX_HARNESS_ROOT = $previous }
+}
+Test-Case 'timestamps print in one culture-free form on every runtime' {
+    $previous = [Threading.Thread]::CurrentThread.CurrentCulture
+    try {
+        [Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::GetCultureInfo('ko-KR')
+        $expected = ([DateTimeOffset]::Parse('2026-11-01T10:45:52Z', [Globalization.CultureInfo]::InvariantCulture)).ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss zzz', [Globalization.CultureInfo]::InvariantCulture)
+        $parsed = '{"at":"2026-11-01T10:45:52.1234567Z"}' | ConvertFrom-Json
+        foreach ($value in @($parsed.at, '2026-11-01T10:45:52.1234567Z', [DateTime]::SpecifyKind([DateTime]'2026-11-01 10:45:52', [DateTimeKind]::Utc))) {
+            $text = Format-HarnessTimestamp $value
+            Assert-True ($text -ceq $expected) ("unexpected timestamp text: $text")
+        }
+        Assert-True ((Format-HarnessTimestamp 'not a time') -ceq 'not a time' -and (Format-HarnessTimestamp $null) -ceq '') 'non-time values changed'
+    } finally { [Threading.Thread]::CurrentThread.CurrentCulture = $previous }
+}
 Test-Case 'two competing processes cannot overbook last launch' {
     $root = New-Fixture @{ max_invocations = 1 }
     $child = Join-Path $root 'reserve.ps1'; $gate = Join-Path $root 'start'

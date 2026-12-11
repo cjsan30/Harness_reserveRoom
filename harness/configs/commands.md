@@ -43,6 +43,8 @@ User-facing workflow steps and command usage are summarized in `harness/docs/use
   - `pwsh -NoProfile -File scripts/test_provider_contract.ps1`
 - inspect recorded provider identity, normalized results and usage
   - `pwsh -NoProfile -File scripts/harness.ps1 usage -Json`
+- stop earlier invocations counting toward run-wide limits (records kept; refused while a reservation is open)
+  - `pwsh -NoProfile -File scripts/harness.ps1 usage -ResetBudget -Reason "<why>"`
 
 Optional target profile selection is `worker_provider: {version: 1, name: "codex"}` or name `claude`.
 Unsupported names are rejected; no provider-switch CLI flag or automatic fallback is added.
